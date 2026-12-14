@@ -1,0 +1,454 @@
+/**
+ * What the catalog offers: its categories, and the lists it is built for. Everything here is
+ * generic: no site is named, sites only come from popularity lists and what they publish.
+ */
+
+export type Category = {
+  id: string
+  /** What belongs here, as the classifier reads it. */
+  about: string
+  /** The name shown, by language. English is the fallback. */
+  names: Record<string, string>
+}
+
+/** Fixed, so that every language shows the same shelves. Order is the order shown. */
+export const CATEGORIES: Category[] = [
+  {
+    id: 'news',
+    about: 'general news and current affairs, national or world, politics, general-interest magazines and portals',
+    names: {
+      en: 'News',
+      fr: 'Actualité',
+      de: 'Nachrichten',
+      es: 'Actualidad',
+      it: 'Attualità',
+      pt: 'Notícias',
+      ar: 'أخبار',
+      ja: 'ニュース',
+      ko: '뉴스',
+      'zh-Hans': '新闻',
+    },
+  },
+  {
+    id: 'local',
+    about: 'regional, departmental or city newspapers and news sites, even when they also carry national news',
+    names: {
+      en: 'Local news',
+      fr: 'Actualité locale',
+      de: 'Regionales',
+      es: 'Noticias locales',
+      it: 'Notizie locali',
+      pt: 'Notícias locais',
+      ar: 'أخبار محلية',
+      ja: '地域ニュース',
+      ko: '지역 뉴스',
+      'zh-Hans': '本地新闻',
+    },
+  },
+  {
+    id: 'business',
+    about: 'economy, business, finance, markets, personal finance, work and careers',
+    names: {
+      en: 'Business',
+      fr: 'Économie',
+      de: 'Wirtschaft',
+      es: 'Economía',
+      it: 'Economia',
+      pt: 'Economia',
+      ar: 'اقتصاد',
+      ja: '経済',
+      ko: '경제',
+      'zh-Hans': '财经',
+    },
+  },
+  {
+    id: 'tech',
+    about: 'consumer technology, smartphones, computers, internet, telecoms',
+    names: {
+      en: 'Tech',
+      fr: 'High-tech',
+      de: 'Technik',
+      es: 'Tecnología',
+      it: 'Tecnologia',
+      pt: 'Tecnologia',
+      ar: 'تقنية',
+      ja: 'テクノロジー',
+      ko: '테크',
+      'zh-Hans': '科技',
+    },
+  },
+  {
+    id: 'dev',
+    about: 'software development, programming, IT administration, cybersecurity, open source',
+    names: {
+      en: 'Development',
+      fr: 'Développement',
+      de: 'Entwicklung',
+      es: 'Desarrollo',
+      it: 'Sviluppo',
+      pt: 'Desenvolvimento',
+      ar: 'برمجة',
+      ja: '開発',
+      ko: '개발',
+      'zh-Hans': '开发',
+    },
+  },
+  {
+    id: 'science',
+    about: 'science, space, research, medicine research',
+    names: {
+      en: 'Science',
+      fr: 'Sciences',
+      de: 'Wissenschaft',
+      es: 'Ciencia',
+      it: 'Scienza',
+      pt: 'Ciência',
+      ar: 'علوم',
+      ja: '科学',
+      ko: '과학',
+      'zh-Hans': '科学',
+    },
+  },
+  {
+    id: 'health',
+    about: 'health, wellness, fitness, psychology',
+    names: {
+      en: 'Health',
+      fr: 'Santé',
+      de: 'Gesundheit',
+      es: 'Salud',
+      it: 'Salute',
+      pt: 'Saúde',
+      ar: 'صحة',
+      ja: '健康',
+      ko: '건강',
+      'zh-Hans': '健康',
+    },
+  },
+  {
+    id: 'sports',
+    about: 'sports of any kind, including motor sports and sailing: news and results',
+    names: {
+      en: 'Sports',
+      fr: 'Sport',
+      de: 'Sport',
+      es: 'Deportes',
+      it: 'Sport',
+      pt: 'Esportes',
+      ar: 'رياضة',
+      ja: 'スポーツ',
+      ko: '스포츠',
+      'zh-Hans': '体育',
+    },
+  },
+  {
+    id: 'gaming',
+    about: 'video games only: game news, tests, guides, consoles, esports (not sports, TV shows or celebrities)',
+    names: {
+      en: 'Gaming',
+      fr: 'Jeux vidéo',
+      de: 'Videospiele',
+      es: 'Videojuegos',
+      it: 'Videogiochi',
+      pt: 'Jogos',
+      ar: 'ألعاب الفيديو',
+      ja: 'ゲーム',
+      ko: '게임',
+      'zh-Hans': '游戏',
+    },
+  },
+  {
+    id: 'screen',
+    about:
+      'movies, TV series and programs, TV listings, streaming, celebrities and people magazines, entertainment news',
+    names: {
+      en: 'Movies & TV',
+      fr: 'Cinéma et séries',
+      de: 'Film & TV',
+      es: 'Cine y series',
+      it: 'Cinema e serie TV',
+      pt: 'Filmes e séries',
+      ar: 'أفلام ومسلسلات',
+      ja: '映画・テレビ',
+      ko: '영화·TV',
+      'zh-Hans': '影视',
+    },
+  },
+  {
+    id: 'music',
+    about: 'music',
+    names: {
+      en: 'Music',
+      fr: 'Musique',
+      de: 'Musik',
+      es: 'Música',
+      it: 'Musica',
+      pt: 'Música',
+      ar: 'موسيقى',
+      ja: '音楽',
+      ko: '음악',
+      'zh-Hans': '音乐',
+    },
+  },
+  {
+    id: 'culture',
+    about: 'books, comics, art, design, photography, history, heritage, ideas',
+    names: {
+      en: 'Culture',
+      fr: 'Culture',
+      de: 'Kultur',
+      es: 'Cultura',
+      it: 'Cultura',
+      pt: 'Cultura',
+      ar: 'ثقافة',
+      ja: 'カルチャー',
+      ko: '문화',
+      'zh-Hans': '文化',
+    },
+  },
+  {
+    id: 'food',
+    about: 'cooking, recipes, restaurants, wine',
+    names: {
+      en: 'Food',
+      fr: 'Cuisine',
+      de: 'Kochen',
+      es: 'Cocina',
+      it: 'Cucina',
+      pt: 'Culinária',
+      ar: 'طبخ',
+      ja: '料理',
+      ko: '요리',
+      'zh-Hans': '美食',
+    },
+  },
+  {
+    id: 'travel',
+    about: 'travel, tourism, outdoors',
+    names: {
+      en: 'Travel',
+      fr: 'Voyage',
+      de: 'Reisen',
+      es: 'Viajes',
+      it: 'Viaggi',
+      pt: 'Viagens',
+      ar: 'سفر',
+      ja: '旅行',
+      ko: '여행',
+      'zh-Hans': '旅行',
+    },
+  },
+  {
+    id: 'style',
+    about: "fashion, beauty, women's and men's magazines, lifestyle",
+    names: {
+      en: 'Style',
+      fr: 'Mode et beauté',
+      de: 'Mode & Beauty',
+      es: 'Moda y belleza',
+      it: 'Moda e bellezza',
+      pt: 'Moda e beleza',
+      ar: 'موضة وجمال',
+      ja: 'ファッション・美容',
+      ko: '패션·뷰티',
+      'zh-Hans': '时尚美容',
+    },
+  },
+  {
+    id: 'home',
+    about: 'home, decoration, DIY, gardening, real estate',
+    names: {
+      en: 'Home',
+      fr: 'Maison',
+      de: 'Haus & Garten',
+      es: 'Hogar',
+      it: 'Casa',
+      pt: 'Casa',
+      ar: 'منزل',
+      ja: '住まい',
+      ko: '집·인테리어',
+      'zh-Hans': '家居',
+    },
+  },
+  {
+    id: 'auto',
+    about: 'cars, motorcycles, mobility',
+    names: {
+      en: 'Cars',
+      fr: 'Auto et moto',
+      de: 'Auto & Motorrad',
+      es: 'Motor',
+      it: 'Motori',
+      pt: 'Carros e motos',
+      ar: 'سيارات',
+      ja: 'クルマ・バイク',
+      ko: '자동차',
+      'zh-Hans': '汽车',
+    },
+  },
+  {
+    id: 'family',
+    about: 'parenting, children, education, pets and pet care',
+    names: {
+      en: 'Family',
+      fr: 'Famille',
+      de: 'Familie',
+      es: 'Familia',
+      it: 'Famiglia',
+      pt: 'Família',
+      ar: 'أسرة',
+      ja: '家族・育児',
+      ko: '가족·육아',
+      'zh-Hans': '亲子家庭',
+    },
+  },
+  {
+    id: 'planet',
+    about: 'environment, climate, energy, nature, wildlife',
+    names: {
+      en: 'Planet',
+      fr: 'Planète',
+      de: 'Umwelt',
+      es: 'Planeta',
+      it: 'Ambiente',
+      pt: 'Planeta',
+      ar: 'بيئة',
+      ja: '環境',
+      ko: '환경',
+      'zh-Hans': '环境',
+    },
+  },
+  {
+    id: 'deals',
+    about: 'deals, discounts, product tests and buying guides, consumer rights',
+    names: {
+      en: 'Deals',
+      fr: 'Bons plans',
+      de: 'Schnäppchen',
+      es: 'Ofertas',
+      it: 'Offerte',
+      pt: 'Ofertas',
+      ar: 'عروض',
+      ja: 'お得情報',
+      ko: '할인 정보',
+      'zh-Hans': '优惠',
+    },
+  },
+]
+
+/** What the classifier answers for an editorial site that fits none of the categories. */
+export const OTHER = 'other'
+
+export type CruxSource = {
+  /** A list of the Chrome UX Report top lists: "global", or "country/<code>". */
+  list: string
+  /** Down to which rank bucket the list is read: 1000, 5000, 10000, 50000... */
+  maxRank: number
+  /**
+   * How much a rank there counts against the first list's: a site only popular in a smaller
+   * country of the language comes after one as popular in the main one.
+   */
+  weight: number
+  /** Only says that sites already found are visited there too: it brings no site of its own. */
+  presenceOnly?: boolean
+}
+
+export type CatalogList = {
+  id: string
+  /** The language a site must publish in, as a two-letter code. Null takes every language. */
+  language: string | null
+  /** The language category names are given in. */
+  namesIn: string
+  sources: CruxSource[]
+}
+
+/** A list for a language, read in the countries that speak it: [country, how deep, its weight]. */
+function languageList(id: string, countries: [string, number, number][]): CatalogList {
+  return {
+    id,
+    language: id.split('-')[0],
+    namesIn: id,
+    sources: countries.map(([country, maxRank, weight]) => ({ list: `country/${country}`, maxRank, weight })),
+  }
+}
+
+/** The ids of the languages are BCP 47 tags. */
+export const LISTS: Record<string, CatalogList> = {
+  en: languageList('en', [
+    ['us', 10000, 1],
+    ['gb', 10000, 2],
+    ['ca', 5000, 5],
+    ['au', 5000, 5],
+  ]),
+  fr: languageList('fr', [
+    ['fr', 10000, 1],
+    ['be', 5000, 5],
+    ['ch', 5000, 5],
+    ['ca', 5000, 5],
+  ]),
+  de: languageList('de', [
+    ['de', 10000, 1],
+    ['at', 5000, 5],
+    ['ch', 5000, 5],
+  ]),
+  es: languageList('es', [
+    ['es', 10000, 1],
+    ['mx', 10000, 1],
+    ['ar', 5000, 2],
+    ['co', 5000, 2],
+    ['cl', 5000, 5],
+  ]),
+  it: languageList('it', [
+    ['it', 10000, 1],
+    ['ch', 5000, 5],
+  ]),
+  pt: languageList('pt', [
+    ['br', 10000, 1],
+    ['pt', 5000, 2],
+  ]),
+  ar: languageList('ar', [
+    ['eg', 10000, 1],
+    ['sa', 10000, 1],
+    ['ae', 5000, 2],
+    ['iq', 5000, 2],
+    ['dz', 5000, 5],
+    ['ma', 5000, 5],
+  ]),
+  ja: languageList('ja', [['jp', 10000, 1]]),
+  ko: languageList('ko', [['kr', 10000, 1]]),
+  'zh-Hans': languageList('zh-Hans', [
+    ['cn', 10000, 1],
+    ['sg', 5000, 5],
+    ['my', 5000, 5],
+  ]),
+  global: {
+    id: 'global',
+    language: null,
+    namesIn: 'en',
+    sources: [
+      { list: 'global', maxRank: 10000, weight: 1 },
+      // The countries with the most people online: a site visited in many of them is international.
+      ...['us', 'in', 'br', 'id', 'jp', 'mx', 'de', 'gb', 'fr', 'tr', 'kr', 'es', 'it', 'ng', 'eg', 'ph'].map(
+        (country) => ({ list: `country/${country}`, maxRank: 10000, weight: 1, presenceOnly: true }),
+      ),
+    ],
+  },
+}
+
+/**
+ * Newspapers and sports sites publish lottery results and odds, and the model takes them for
+ * gambling sites: its answer on gambling is not used there.
+ */
+export const ODDS_CATEGORIES = ['news', 'local', 'sports']
+
+/** A site is followed for what it publishes: one with nothing new for this long is left out. */
+export const ACTIVE_DAYS = 30
+
+/** How many sites each category holds at most, unless the command asks for another number. */
+export const DEFAULT_TOP = 50
+
+/** A site without a feed has its home page read again after this many months. */
+export const RETRY_MONTHS = 3
+
+/** The local model that reads the sites. Runs through Ollama, nothing leaves it. */
+export const DEFAULT_MODEL = 'qwen3:8b'
