@@ -53,7 +53,7 @@ export async function screen(host: string): Promise<Screening> {
     const addresses = await family.resolve4(host)
     return { host, verdict: addresses.includes('0.0.0.0') ? 'blocked' : 'ok' }
   } catch (error) {
-    const code = (error as { code?: string }).code
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
     // A site with only an IPv6 address, or a CNAME without an A record, still answers.
     if (code === 'ENODATA') return { host, verdict: 'ok' }
     return { host, verdict: code === 'ENOTFOUND' ? 'unresolved' : 'unknown' }
@@ -125,7 +125,7 @@ async function readSite(host: string, origin: string, month: string): Promise<Pr
     ...linked.slice(0, 2),
     ...(declared.length === 0 ? usualFeedUrls(base) : []),
   ]
-  for (const url of [...new Set(candidates)]) {
+  for (const url of new Set(candidates)) {
     const feed = await readFeed(url)
     if (feed) {
       result.feed = feed
@@ -142,7 +142,7 @@ async function readFeed(url: string): Promise<FeedSample | null> {
     if (!feed) return null
     const items = feed.items
       .map((item) => ({ title: item.title.slice(0, 160), at: item.at }))
-      .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+      .toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
       .slice(0, KEPT_ITEMS)
     return { url: response.url, title: feed.title, language: feed.language, itemCount: feed.items.length, items }
   } catch {
@@ -151,13 +151,16 @@ async function readFeed(url: string): Promise<FeedSample | null> {
 }
 
 function monthsBetween(from: string, to: string): number {
-  const index = (month: string): number => Number(month.slice(0, 4)) * 12 + Number(month.slice(4))
-  return index(to) - index(from)
+  return monthIndex(to) - monthIndex(from)
+}
+
+function monthIndex(month: string): number {
+  return Number(month.slice(0, 4)) * 12 + Number(month.slice(4))
 }
 
 function clean(value: string | null): string | null {
-  const text = value?.replace(/\s+/g, ' ').trim().slice(0, 300)
-  return text ? text : null
+  const text = value?.replaceAll(/\s+/gu, ' ').trim().slice(0, 300)
+  return text === undefined || text === '' ? null : text
 }
 
 /** The date of a feed's most recent item, or null when none is dated. */
@@ -170,11 +173,30 @@ export function latestAt(feed: FeedSample): number | null {
 export function isActive(site: Probe | undefined, now = Date.now()): boolean {
   if (!site?.feed) return false
   const latest = latestAt(site.feed)
-  return latest !== null && latest > now - ACTIVE_DAYS * 86400000
+  return latest !== null && latest > now - ACTIVE_DAYS * 86_400_000
 }
 
 /** How many of the kept items came out in the last week: how much the site publishes. */
 export function weeklyItems(feed: FeedSample, now = Date.now()): number {
-  return feed.items.filter((item) => item.at !== null && item.at > now - 7 * 86400000 && item.at <= now + 86400000)
+  return feed.items.filter((item) => item.at !== null && item.at > now - 7 * 86_400_000 && item.at <= now + 86_400_000)
     .length
+}
+
+/**
+ * Whether a site declares a sitemap for news in its robots.txt: the list of its latest articles
+ * that it gives search engines for news. Only publications keep one, so it says a site is one
+ * without asking the model. The file is named after what it is for, on every site that has one.
+ */
+export type Signal = { host: string; newsSitemap: boolean | null }
+
+export async function newsSitemap(host: string, origin: string): Promise<Signal> {
+  try {
+    const robots = await fetchText(`${origin}/robots.txt`, 'text/plain,*/*;q=0.8')
+    const declared = [...robots.text.matchAll(/^[ \t]*sitemap[ \t]*:[ \t]*(\S+)/gimu)].flatMap(
+      (match) => match[1] ?? [],
+    )
+    return { host, newsSitemap: declared.some((address) => /news/iu.test(address)) }
+  } catch {
+    return { host, newsSitemap: null }
+  }
 }

@@ -1,0 +1,417 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
+
+import type { CategoryId } from './api.ts'
+import { CACHE_DIR } from './cache.ts'
+import type { CatalogList } from './config.ts'
+import { parse } from './validate.ts'
+
+/**
+ * Sites known from other sources than the visits Chrome counts: open data that says what a
+ * site is (Wikidata), lists people keep of feeds worth reading (awesome-rss-feeds), and the
+ * sites developers share again and again (Hacker News, Lobsters). They bring niche
+ * publications the most visited sites leave out, and a site they name as a publication does
+ * not need the model to say it is one.
+ */
+
+/** What Hacker News's search answers, of what is read. */
+export type HnSearch = { hits: { url?: string | null }[] }
+
+export type Known = {
+  /** The host without "www.". */
+  host: string
+  origin: string
+  /** Where each source found it: "wikidata:newspaper", "awesome:Programming", "hn", "lobsters". */
+  from: string[]
+  /** Whether a source says it is a publication: then the model is not asked whether it is one. */
+  publication: boolean
+  /** A feed a source gives, read when the site's page points at none. */
+  feed?: string | undefined
+  /** The category a source gives, taken over the model's. */
+  category?: CategoryId | undefined
+  /** How many Wikipedias have an article on it: how known it is, where Chrome says nothing. */
+  links: number
+  /** How many of its articles reached the top of Hacker News or Lobsters over a year. */
+  shared: number
+}
+
+const USER_AGENT = 'top-feeds/1 (+https://github.com/MoOx/top-feeds)'
+
+export function hostOfUrl(url: string): string | null {
+  try {
+    const { hostname, protocol } = new URL(url)
+    if (protocol !== 'http:' && protocol !== 'https:') return null
+    return hostname.toLowerCase().replace(/^(?:www\d?|m)\./u, '')
+  } catch {
+    return null
+  }
+}
+
+/** A download kept in the month's cache: sources change slowly, a month's answer is enough. */
+async function cached(month: string, name: string, fetcher: () => Promise<string>): Promise<string> {
+  const path = join(CACHE_DIR, month, 'sources', name)
+  if (existsSync(path)) return readFileSync(path, 'utf8')
+  const text = await fetcher()
+  mkdirSync(join(CACHE_DIR, month, 'sources'), { recursive: true })
+  writeFileSync(path, text)
+  return text
+}
+
+async function get(url: string, accept = '*/*'): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT, Accept: accept },
+      signal: AbortSignal.timeout(180_000),
+    })
+    if (response.ok) return response.text()
+    if (attempt === 3 || (response.status !== 429 && response.status < 500)) {
+      throw new Error(`${url}: HTTP ${response.status}`)
+    }
+    await setTimeout(10_000 * attempt)
+  }
+}
+
+/**
+ * What Wikidata calls a publication, by the type an item is an instance of. The broader types
+ * (magazine with its subclasses, website) take in scientific journals or every service of the
+ * web: "website" brings sites, but does not say they are publications.
+ */
+const WIKIDATA_TYPES: { id: string; name: string; publication: boolean }[] = [
+  { id: 'Q11032', name: 'newspaper', publication: true },
+  { id: 'Q1110794', name: 'daily', publication: true },
+  { id: 'Q1153191', name: 'online-newspaper', publication: true },
+  { id: 'Q17232649', name: 'news-website', publication: true },
+  { id: 'Q192283', name: 'news-agency', publication: true },
+  { id: 'Q41298', name: 'magazine', publication: true },
+  { id: 'Q30849', name: 'blog', publication: true },
+  { id: 'Q35127', name: 'website', publication: false },
+]
+
+type WikidataRow = { item: string; site: string; country: string; language: string; feed: string; links: number }
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (char === '"') quoted = false
+      else cell += char
+    } else if (char === '"') quoted = true
+    else if (char === ',') {
+      row.push(cell)
+      cell = ''
+    } else if (char === '\n' || char === '\r') {
+      if (char === '\r' && text[i + 1] === '\n') i++
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+    } else cell += char
+  }
+  if (cell || row.length > 0) rows.push([...row, cell])
+  return rows
+}
+
+async function wikidataType(month: string, type: { id: string; name: string }): Promise<WikidataRow[]> {
+  const query = `SELECT ?item ?site ?country ?language ?feed ?links WHERE {
+  ?item wdt:P31 wd:${type.id} ; wdt:P856 ?site ; wikibase:sitelinks ?links .
+  FILTER NOT EXISTS { ?item wdt:P576 ?end }
+  OPTIONAL { ?item wdt:P17 ?c . ?c wdt:P297 ?country }
+  OPTIONAL { ?item wdt:P407 ?l . ?l wdt:P218 ?language }
+  OPTIONAL { ?item wdt:P1019 ?feed }
+}`
+  const csv = await cached(month, `wikidata-${type.name}.csv`, async () =>
+    get(`https://query.wikidata.org/sparql?query=${encodeURIComponent(query)}`, 'text/csv'),
+  )
+  return parseCsv(csv)
+    .slice(1)
+    .flatMap(([item, site, country = '', language = '', feed = '', links = '']) =>
+      item && site
+        ? [
+            {
+              item,
+              site,
+              country: country.toLowerCase(),
+              language: language.toLowerCase(),
+              feed,
+              links: Number.isFinite(Number(links)) ? Number(links) : 0,
+            },
+          ]
+        : [],
+    )
+}
+
+/** The countries a list reads, as two-letter codes. */
+function countriesOf(list: CatalogList): Set<string> {
+  return new Set(
+    list.sources
+      .filter((source) => !source.presenceOnly)
+      .flatMap((source) => /^country\/(\w+)$/u.exec(source.list)?.[1] ?? []),
+  )
+}
+
+async function fromWikidata(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  if (!list.language) return
+  const countries = countriesOf(list)
+  for (const type of WIKIDATA_TYPES) {
+    const rows = await wikidataType(month, type)
+    // An item has one row per country, language and feed it has: all of them say where it belongs.
+    const items = new Map<string, WikidataRow[]>()
+    for (const row of rows) items.set(row.item, [...(items.get(row.item) ?? []), row])
+    for (const itemRows of items.values()) {
+      const languages = new Set(itemRows.map((row) => row.language).filter(Boolean))
+      const itemCountries = new Set(itemRows.map((row) => row.country).filter(Boolean))
+      // Its language, when Wikidata has one, decides; else the country it is from.
+      const belongs =
+        languages.size > 0 ? languages.has(list.language) : [...itemCountries].some((country) => countries.has(country))
+      if (!belongs) continue
+      for (const site of new Set(itemRows.map((row) => row.site))) {
+        const host = hostOfUrl(site)
+        if (!host) continue
+        const feed = itemRows.map((row) => row.feed).find((address) => hostOfUrl(address))
+        add({
+          host,
+          origin: new URL(site).origin.replace(/^http:/u, 'https:'),
+          from: [`wikidata:${type.name}`],
+          publication: type.publication,
+          feed,
+          links: Math.max(...itemRows.map((row) => row.links)),
+          shared: 0,
+        })
+      }
+    }
+  }
+}
+
+/** awesome-rss-feeds, by github.com/plenaryapp: its subjects, as the catalog's categories. */
+const AWESOME = 'https://raw.githubusercontent.com/plenaryapp/awesome-rss-feeds/master'
+const AWESOME_CATEGORIES: Record<string, CategoryId> = {
+  'Android Development': 'dev',
+  Android: 'tech',
+  'Animal & Wildlife': 'planet',
+  Apple: 'tech',
+  Architecture: 'design',
+  Beauty: 'style',
+  Books: 'culture',
+  'Business & Economy': 'business',
+  Cars: 'auto',
+  Cricket: 'sports',
+  'Cyber security': 'security',
+  DIY: 'home',
+  Environment: 'planet',
+  Fashion: 'style',
+  Food: 'food',
+  Football: 'sports',
+  Gaming: 'gaming',
+  History: 'culture',
+  'Interior design': 'home',
+  Movies: 'screen',
+  Music: 'music',
+  Nature: 'planet',
+  News: 'news',
+  'Personal finance': 'business',
+  Photography: 'culture',
+  Programming: 'dev',
+  Science: 'science',
+  Space: 'science',
+  Sports: 'sports',
+  Startups: 'business',
+  Tech: 'tech',
+  Television: 'screen',
+  Tennis: 'sports',
+  Travel: 'travel',
+  'UI - UX': 'design',
+  'Web Development': 'dev',
+}
+/** Its country files, by the code the lists use. */
+const AWESOME_COUNTRIES: Record<string, string> = {
+  au: 'Australia',
+  br: 'Brazil',
+  ca: 'Canada',
+  de: 'Germany',
+  es: 'Spain',
+  fr: 'France',
+  gb: 'United Kingdom',
+  in: 'India',
+  it: 'Italy',
+  jp: 'Japan',
+  mx: 'Mexico',
+  us: 'United States',
+}
+
+function opmlFeeds(xml: string): { feed: string; title: string }[] {
+  return [...xml.matchAll(/<outline\b[^>]*\bxmlUrl="([^"]+)"[^>]*>/gu)].map((match) => ({
+    feed: (match[1] ?? '').replaceAll('&amp;', '&'),
+    title: /\btitle="([^"]*)"/u.exec(match[0])?.[1] ?? '',
+  }))
+}
+
+/** A feed's site: its host, without the "feeds." or "rss." a feed server often has. */
+function siteOfFeed(feed: string): string | null {
+  return hostOfUrl(feed)?.replace(/^(?:feeds?|rss|feeds?\d)\./u, '') ?? null
+}
+
+async function fromAwesome(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  const files: { path: string; category: CategoryId | undefined; source: string }[] = []
+  // Its lists by subject are in English, apart from a few.
+  if (list.language === 'en' || !list.language) {
+    for (const [name, category] of Object.entries(AWESOME_CATEGORIES)) {
+      files.push({ path: `recommended/with_category/${name}.opml`, category, source: `awesome:${name}` })
+    }
+  }
+  for (const country of countriesOf(list)) {
+    const name = AWESOME_COUNTRIES[country]
+    if (name) {
+      files.push({ path: `countries/with_category/${name}.opml`, category: undefined, source: `awesome:${name}` })
+    }
+  }
+  for (const file of files) {
+    const xml = await cached(month, `awesome-${file.path.replaceAll('/', '-')}`, async () =>
+      get(
+        `${AWESOME}/${file.path
+          .split('/')
+          .map((part) => encodeURIComponent(part))
+          .join('/')}`,
+      ),
+    )
+    for (const { feed } of opmlFeeds(xml)) {
+      const host = siteOfFeed(feed)
+      if (!host) continue
+      add({
+        host,
+        origin: `https://${host}`,
+        from: [file.source],
+        publication: true,
+        feed,
+        category: file.category,
+        links: 0,
+        shared: 0,
+      })
+    }
+  }
+}
+
+/**
+ * Hosts that hold everyone's posts: being shared often says nothing of one publication there.
+ * Their own blogs live under other hosts.
+ */
+const PLATFORMS = new Set([
+  'github.com',
+  'gist.github.com',
+  'twitter.com',
+  'x.com',
+  'bsky.app',
+  'mastodon.social',
+  'reddit.com',
+  'old.reddit.com',
+  'youtube.com',
+  'youtu.be',
+  'medium.com',
+  'docs.google.com',
+  'arxiv.org',
+  'en.wikipedia.org',
+  'web.archive.org',
+  'archive.org',
+  'archive.ph',
+  'news.ycombinator.com',
+  'lobste.rs',
+  'gitlab.com',
+  'codeberg.org',
+  'sr.ht',
+  'git.sr.ht',
+  'linkedin.com',
+  'facebook.com',
+  'instagram.com',
+  'threads.net',
+  'apps.apple.com',
+  'play.google.com',
+  'drive.google.com',
+  'dropbox.com',
+  'vimeo.com',
+  'twitch.tv',
+  'substack.com',
+  'npmjs.com',
+  'pypi.org',
+  'crates.io',
+])
+
+/** A site counts as shared by developers when this many of its articles reached their front pages in a year. */
+const MIN_SHARED = 4
+
+async function fromDevelopers(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  if (list.language !== 'en' && list.language !== null) return
+  const counts = new Map<string, { origin: string; hn: number; lobsters: number }>()
+  const count = (url: string | undefined, key: 'hn' | 'lobsters'): void => {
+    if (!url) return
+    const host = hostOfUrl(url)
+    if (!host || PLATFORMS.has(host)) return
+    const known = counts.get(host) ?? { origin: new URL(url).origin.replace(/^http:/u, 'https:'), hn: 0, lobsters: 0 }
+    known[key] += 1
+    counts.set(host, known)
+  }
+
+  // Hacker News: the stories of the last year that passed 100 points, week by week.
+  const end = Math.floor(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(4)), 1) / 1000)
+  for (let week = 0; week < 52; week++) {
+    const to = end - week * 7 * 86_400
+    const from = to - 7 * 86_400
+    const json = await cached(month, `hn-${from}.json`, async () =>
+      get(
+        `https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=1000&numericFilters=${encodeURIComponent(
+          `points>100,created_at_i>${from},created_at_i<=${to}`,
+        )}`,
+      ),
+    )
+    for (const hit of parse('HnSearch', JSON.parse(json)).hits) count(hit.url ?? undefined, 'hn')
+  }
+
+  // Lobsters: the year's most voted stories, page by page, slowly.
+  for (let page = 1; page <= 40; page++) {
+    const rss = await cached(month, `lobsters-top-1y-${page}.rss`, async () => {
+      await setTimeout(1500)
+      return get(`https://lobste.rs/top/1y/page/${page}.rss`)
+    })
+    for (const match of rss.matchAll(/<item>[\s\S]*?<link>([^<]+)<\/link>/gu)) count(match[1], 'lobsters')
+  }
+
+  for (const [host, { origin, hn, lobsters }] of counts) {
+    if (hn + lobsters < MIN_SHARED) continue
+    add({
+      host,
+      origin,
+      from: [hn > 0 ? `hn:${hn}` : '', lobsters > 0 ? `lobsters:${lobsters}` : ''].filter((from) => from !== ''),
+      publication: true,
+      links: 0,
+      shared: hn + lobsters,
+    })
+  }
+}
+
+/** Every site the sources know for a list, by host. */
+export async function knownSites(list: CatalogList, month: string): Promise<Map<string, Known>> {
+  const sites = new Map<string, Known>()
+  const add = (known: Known): void => {
+    const existing = sites.get(known.host)
+    if (!existing) {
+      sites.set(known.host, known)
+      return
+    }
+    existing.from = [...new Set([...existing.from, ...known.from])]
+    existing.publication ||= known.publication
+    existing.feed ??= known.feed
+    existing.category ??= known.category
+    existing.links = Math.max(existing.links, known.links)
+    existing.shared = Math.max(existing.shared, known.shared)
+  }
+  await fromWikidata(list, month, add)
+  await fromAwesome(list, month, add)
+  await fromDevelopers(list, month, add)
+  return sites
+}

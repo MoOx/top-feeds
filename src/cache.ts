@@ -1,8 +1,10 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
-const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+import type { Shapes } from './shapes.ts'
+import { is } from './validate.ts'
+
+const ROOT = dirname(import.meta.dirname)
 
 /** Where downloads and the answers of slow steps are kept, so that a run picks up where it stopped. */
 export const CACHE_DIR = join(ROOT, '.cache')
@@ -17,31 +19,32 @@ export const REPORT_DIR = join(ROOT, 'reports')
  * Records kept one JSON line each: a line is written as soon as its work is done, so an
  * interrupted run loses nothing, and the next one only does what is missing.
  */
-export class JsonLines<T> {
-  readonly path: string
-  readonly records = new Map<string, T>()
-  private readonly keyOf: (record: T) => string
+export class JsonLines<K extends keyof Shapes> {
+  public readonly path: string
+  public readonly records = new Map<string, Shapes[K]>()
+  private readonly keyOf: (record: Shapes[K]) => string
 
-  constructor(path: string, keyOf: (record: T) => string) {
+  /** A line that is not of the shape given, written by an older version, is left aside. */
+  public constructor(shape: K, path: string, keyOf: (record: Shapes[K]) => string) {
     this.path = path
     this.keyOf = keyOf
     if (!existsSync(path)) return
     for (const line of readFileSync(path, 'utf8').split('\n')) {
       if (!line.trim()) continue
       try {
-        const record = JSON.parse(line) as T
-        this.records.set(keyOf(record), record)
+        const record: unknown = JSON.parse(line)
+        if (is(shape, record)) this.records.set(keyOf(record), record)
       } catch {
         // A line cut by an interrupted run: its work is done again.
       }
     }
   }
 
-  get(key: string): T | undefined {
+  public get(key: string): Shapes[K] | undefined {
     return this.records.get(key)
   }
 
-  add(record: T): void {
+  public add(record: Shapes[K]): void {
     mkdirSync(dirname(this.path), { recursive: true })
     appendFileSync(this.path, `${JSON.stringify(record)}\n`)
     this.records.set(this.keyOf(record), record)
@@ -55,17 +58,16 @@ export async function forEachLimit<T>(
   label: string,
   work: (item: T) => Promise<void>,
 ): Promise<void> {
-  let next = 0
+  // One iterator for every worker: each takes the next item.
+  const queue = items.values()
   let done = 0
   let lastReport = Date.now()
   const started = Date.now()
   const worker = async (): Promise<void> => {
-    while (next < items.length) {
-      const item = items[next]
-      next += 1
+    for (const item of queue) {
       await work(item)
       done += 1
-      if (Date.now() - lastReport > 15000 || done === items.length) {
+      if (Date.now() - lastReport > 15_000 || done === items.length) {
         lastReport = Date.now()
         const seconds = Math.round((Date.now() - started) / 1000)
         console.error(`${label}: ${done}/${items.length} in ${seconds}s`)

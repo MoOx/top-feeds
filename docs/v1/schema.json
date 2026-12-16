@@ -1,0 +1,166 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "CategoryId": {
+      "type": "string",
+      "enum": [
+        "news",
+        "local",
+        "business",
+        "marketing",
+        "tech",
+        "dev",
+        "security",
+        "design",
+        "science",
+        "health",
+        "sports",
+        "gaming",
+        "screen",
+        "music",
+        "culture",
+        "food",
+        "travel",
+        "style",
+        "home",
+        "auto",
+        "parenting",
+        "planet",
+        "deals"
+      ],
+      "description": "A category's id, the same in every catalog. Ids can be added, never changed: an app should skip one it does not know."
+    },
+    "Site": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The publication's name."
+        },
+        "site": {
+          "type": "string",
+          "description": "Its home page."
+        },
+        "feed": {
+          "type": "string",
+          "description": "Its RSS or Atom feed, which published in the 30 days before the catalog was built."
+        },
+        "icon": {
+          "type": "string",
+          "description": "The icon it gives phones' home screens, else the largest one it declares, else \"/favicon.ico\", checked to answer an image. Size and format vary: draw it in a fixed square."
+        },
+        "language": {
+          "type": "string",
+          "description": "Two-letter code of its language: only in a catalog without a language of its own."
+        }
+      },
+      "required": [
+        "name",
+        "site",
+        "feed"
+      ],
+      "description": "A publication and its feed."
+    },
+    "Category": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/CategoryId"
+        },
+        "name": {
+          "type": "string",
+          "description": "Its name in the catalog's language."
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Site"
+          },
+          "description": "At least 5 and at most 50 sites, best first."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "sites"
+      ]
+    },
+    "Catalog": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "\"fr\", \"en\", \"zh-Hans\", or \"global\"."
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The language every site publishes in, or null for \"global\"."
+        },
+        "month": {
+          "type": "string",
+          "description": "The month of the data it was built from, as \"202611\"."
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Category"
+          },
+          "description": "In the order to show them. A category with too few sites is left out."
+        }
+      },
+      "required": [
+        "id",
+        "language",
+        "month",
+        "categories"
+      ],
+      "description": "v1/<id>.json: the sites of a language, or of the whole world for \"global\"."
+    },
+    "CatalogSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "month": {
+          "type": "string"
+        },
+        "sites": {
+          "type": "number",
+          "description": "How many sites it lists, all categories together."
+        }
+      },
+      "required": [
+        "id",
+        "language",
+        "month",
+        "sites"
+      ],
+      "description": "One catalog as v1/index.json lists it."
+    },
+    "CatalogIndex": {
+      "type": "object",
+      "properties": {
+        "catalogs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CatalogSummary"
+          }
+        }
+      },
+      "required": [
+        "catalogs"
+      ],
+      "description": "v1/index.json: the catalogs there are."
+    }
+  }
+}

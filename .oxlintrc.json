@@ -1,0 +1,92 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "node", "promise"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error",
+    "style": "error",
+    "restriction": "error"
+  },
+  "env": {
+    "node": true,
+    "browser": true,
+    "es2024": true
+  },
+  "ignorePatterns": ["node_modules", ".cache", "reports", "docs/v1"],
+  "rules": {
+    "curly": ["error", "multi-line"],
+    "func-style": [
+      "error",
+      "declaration",
+      {
+        "allowArrowFunctions": true
+      }
+    ],
+    "no-use-before-define": [
+      "error",
+      {
+        "functions": false,
+        "classes": true,
+        "variables": true
+      }
+    ],
+    "typescript/consistent-type-definitions": ["error", "type"],
+    "typescript/strict-boolean-expressions": [
+      "error",
+      {
+        "allowString": true,
+        "allowNumber": false,
+        "allowNullableObject": true,
+        "allowNullableString": true,
+        "allowNullableBoolean": true
+      }
+    ],
+    "no-magic-numbers": "off",
+    "one-var": "off",
+    "sort-keys": "off",
+    "sort-imports": "off",
+    "id-length": "off",
+    "capitalized-comments": "off",
+    "no-ternary": "off",
+    "no-continue": "off",
+    "no-plusplus": "off",
+    "no-undefined": "off",
+    "no-console": "off",
+    "no-await-in-loop": "off",
+    "prefer-named-capture-group": "off",
+    "max-statements": "off",
+    "max-params": "off",
+    "max-lines": "off",
+    "max-lines-per-function": "off",
+    "max-depth": "off",
+    "complexity": "off",
+    "oxc/no-optional-chaining": "off",
+    "oxc/no-async-await": "off",
+    "oxc/no-rest-spread-properties": "off",
+    "oxc/no-map-spread": "off",
+    "unicorn/no-null": "off",
+    "unicorn/max-nested-calls": "off",
+    "unicorn/no-process-exit": "off",
+    "import/no-named-export": "off",
+    "import/group-exports": "off",
+    "import/exports-last": "off",
+    "import/no-nodejs-modules": "off",
+    "import/max-dependencies": "off",
+    "import/prefer-default-export": "off",
+    "node/no-sync": "off",
+    "node/no-process-env": "off",
+    "typescript/prefer-readonly-parameter-types": "off",
+    "import/consistent-type-specifier-style": "off",
+    "unicorn/import-style": "off",
+    "no-duplicate-imports": [
+      "error",
+      {
+        "allowSeparateTypeImports": true
+      }
+    ],
+    "node/no-top-level-await": "off",
+    "require-await": "off"
+  }
+}

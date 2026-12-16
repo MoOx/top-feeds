@@ -1,14 +1,16 @@
+import type { CategoryId } from './api.ts'
+
 /**
  * What the catalog offers: its categories, and the lists it is built for. Everything here is
  * generic: no site is named, sites only come from popularity lists and what they publish.
  */
 
 export type Category = {
-  id: string
+  id: CategoryId
   /** What belongs here, as the classifier reads it. */
   about: string
   /** The name shown, by language. English is the fallback. */
-  names: Record<string, string>
+  names: { en: string; [language: string]: string }
 }
 
 /** Fixed, so that every language shows the same shelves. Order is the order shown. */
@@ -62,6 +64,22 @@ export const CATEGORIES: Category[] = [
     },
   },
   {
+    id: 'marketing',
+    about: 'marketing, communication, advertising, the media industry, SEO, social media',
+    names: {
+      en: 'Marketing',
+      fr: 'Marketing et communication',
+      de: 'Marketing',
+      es: 'Marketing',
+      it: 'Marketing',
+      pt: 'Marketing',
+      ar: 'تسويق',
+      ja: 'マーケティング',
+      ko: '마케팅',
+      'zh-Hans': '营销',
+    },
+  },
+  {
     id: 'tech',
     about: 'consumer technology, smartphones, computers, internet, telecoms',
     names: {
@@ -79,18 +97,50 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'dev',
-    about: 'software development, programming, IT administration, cybersecurity, open source',
+    about: 'software development, programming, web development, open source, IT administration',
     names: {
-      en: 'Development',
-      fr: 'Développement',
-      de: 'Entwicklung',
-      es: 'Desarrollo',
-      it: 'Sviluppo',
-      pt: 'Desenvolvimento',
+      en: 'Programming',
+      fr: 'Programmation',
+      de: 'Programmierung',
+      es: 'Programación',
+      it: 'Programmazione',
+      pt: 'Programação',
       ar: 'برمجة',
-      ja: '開発',
-      ko: '개발',
-      'zh-Hans': '开发',
+      ja: 'プログラミング',
+      ko: '프로그래밍',
+      'zh-Hans': '编程',
+    },
+  },
+  {
+    id: 'security',
+    about: 'cybersecurity, privacy, hacking, IT security news',
+    names: {
+      en: 'Cybersecurity',
+      fr: 'Cybersécurité',
+      de: 'Cybersicherheit',
+      es: 'Ciberseguridad',
+      it: 'Cybersicurezza',
+      pt: 'Cibersegurança',
+      ar: 'أمن سيبراني',
+      ja: 'サイバーセキュリティ',
+      ko: '사이버 보안',
+      'zh-Hans': '网络安全',
+    },
+  },
+  {
+    id: 'design',
+    about: 'graphic design, UI and UX design, typography, architecture',
+    names: {
+      en: 'Design',
+      fr: 'Design',
+      de: 'Design',
+      es: 'Diseño',
+      it: 'Design',
+      pt: 'Design',
+      ar: 'تصميم',
+      ja: 'デザイン',
+      ko: '디자인',
+      'zh-Hans': '设计',
     },
   },
   {
@@ -192,7 +242,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'culture',
-    about: 'books, comics, art, design, photography, history, heritage, ideas',
+    about: 'books, comics, art, photography, history, heritage, philosophy, ideas',
     names: {
       en: 'Culture',
       fr: 'Culture',
@@ -256,7 +306,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'home',
-    about: 'home, decoration, DIY, gardening, real estate',
+    about: 'home, decoration, DIY, gardening, real estate, pets and pet care',
     names: {
       en: 'Home',
       fr: 'Maison',
@@ -287,19 +337,19 @@ export const CATEGORIES: Category[] = [
     },
   },
   {
-    id: 'family',
-    about: 'parenting, children, education, pets and pet care',
+    id: 'parenting',
+    about: 'parenting, pregnancy, babies, children, education',
     names: {
-      en: 'Family',
-      fr: 'Famille',
-      de: 'Familie',
-      es: 'Familia',
-      it: 'Famiglia',
-      pt: 'Família',
-      ar: 'أسرة',
-      ja: '家族・育児',
-      ko: '가족·육아',
-      'zh-Hans': '亲子家庭',
+      en: 'Parenting',
+      fr: 'Parentalité',
+      de: 'Eltern',
+      es: 'Crianza',
+      it: 'Genitori',
+      pt: 'Parentalidade',
+      ar: 'تربية الأطفال',
+      ja: '子育て',
+      ko: '육아',
+      'zh-Hans': '育儿',
     },
   },
   {
@@ -337,7 +387,7 @@ export const CATEGORIES: Category[] = [
 ]
 
 /** What the classifier answers for an editorial site that fits none of the categories. */
-export const OTHER = 'other'
+export const OTHER = 'other' as const
 
 export type CruxSource = {
   /** A list of the Chrome UX Report top lists: "global", or "country/<code>". */
@@ -366,7 +416,7 @@ export type CatalogList = {
 function languageList(id: string, countries: [string, number, number][]): CatalogList {
   return {
     id,
-    language: id.split('-')[0],
+    language: id.split('-')[0] ?? null,
     namesIn: id,
     sources: countries.map(([country, maxRank, weight]) => ({ list: `country/${country}`, maxRank, weight })),
   }
@@ -375,49 +425,49 @@ function languageList(id: string, countries: [string, number, number][]): Catalo
 /** The ids of the languages are BCP 47 tags. */
 export const LISTS: Record<string, CatalogList> = {
   en: languageList('en', [
-    ['us', 10000, 1],
-    ['gb', 10000, 2],
+    ['us', 10_000, 1],
+    ['gb', 10_000, 2],
     ['ca', 5000, 5],
     ['au', 5000, 5],
   ]),
   fr: languageList('fr', [
-    ['fr', 10000, 1],
+    ['fr', 10_000, 1],
     ['be', 5000, 5],
     ['ch', 5000, 5],
     ['ca', 5000, 5],
   ]),
   de: languageList('de', [
-    ['de', 10000, 1],
+    ['de', 10_000, 1],
     ['at', 5000, 5],
     ['ch', 5000, 5],
   ]),
   es: languageList('es', [
-    ['es', 10000, 1],
-    ['mx', 10000, 1],
+    ['es', 10_000, 1],
+    ['mx', 10_000, 1],
     ['ar', 5000, 2],
     ['co', 5000, 2],
     ['cl', 5000, 5],
   ]),
   it: languageList('it', [
-    ['it', 10000, 1],
+    ['it', 10_000, 1],
     ['ch', 5000, 5],
   ]),
   pt: languageList('pt', [
-    ['br', 10000, 1],
+    ['br', 10_000, 1],
     ['pt', 5000, 2],
   ]),
   ar: languageList('ar', [
-    ['eg', 10000, 1],
-    ['sa', 10000, 1],
+    ['eg', 10_000, 1],
+    ['sa', 10_000, 1],
     ['ae', 5000, 2],
     ['iq', 5000, 2],
     ['dz', 5000, 5],
     ['ma', 5000, 5],
   ]),
-  ja: languageList('ja', [['jp', 10000, 1]]),
-  ko: languageList('ko', [['kr', 10000, 1]]),
+  ja: languageList('ja', [['jp', 10_000, 1]]),
+  ko: languageList('ko', [['kr', 10_000, 1]]),
   'zh-Hans': languageList('zh-Hans', [
-    ['cn', 10000, 1],
+    ['cn', 10_000, 1],
     ['sg', 5000, 5],
     ['my', 5000, 5],
   ]),
@@ -426,10 +476,10 @@ export const LISTS: Record<string, CatalogList> = {
     language: null,
     namesIn: 'en',
     sources: [
-      { list: 'global', maxRank: 10000, weight: 1 },
+      { list: 'global', maxRank: 10_000, weight: 1 },
       // The countries with the most people online: a site visited in many of them is international.
       ...['us', 'in', 'br', 'id', 'jp', 'mx', 'de', 'gb', 'fr', 'tr', 'kr', 'es', 'it', 'ng', 'eg', 'ph'].map(
-        (country) => ({ list: `country/${country}`, maxRank: 10000, weight: 1, presenceOnly: true }),
+        (country) => ({ list: `country/${country}`, maxRank: 10_000, weight: 1, presenceOnly: true }),
       ),
     ],
   },

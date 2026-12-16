@@ -32,7 +32,7 @@ export function previousMonth(date = new Date()): string {
 }
 
 async function download(list: string, month: string): Promise<string> {
-  const path = join(CACHE_DIR, 'crux', `${list.replace(/\//g, '-')}-${month}.csv.gz`)
+  const path = join(CACHE_DIR, 'crux', `${list.replaceAll('/', '-')}-${month}.csv.gz`)
   if (!existsSync(path)) {
     const response = await fetch(`${RAW}/${list}/${month}.csv.gz`)
     if (!response.ok) throw new Error(`CrUX ${list} ${month}: HTTP ${response.status}`)
@@ -44,7 +44,7 @@ async function download(list: string, month: string): Promise<string> {
 
 /** "m.example.com" is the mobile face of "example.com". */
 function siteHost(origin: string): string {
-  return hostOf(origin).replace(/^m\./, '')
+  return hostOf(origin).replace(/^m\./u, '')
 }
 
 /** The sites of a catalog list, most visited first. */
@@ -62,18 +62,22 @@ export async function candidates(list: CatalogList, month: string): Promise<Cand
       const weighted = rank * source.weight
       const known = sites.get(host)
       if (!known && source.presenceOnly) continue
-      if (!known) {
-        sites.set(host, { host, origin: origin.replace(/^http:/, 'https:'), rank: weighted, presence: 1 })
-      } else {
+      if (known) {
         if (weighted < known.rank && !source.presenceOnly) known.rank = weighted
         if (!seenHere.has(host)) known.presence += 1
         // The "www." or bare form over the mobile one, https over http.
-        if (/^https:\/\/m\./.test(known.origin) && !/^https?:\/\/m\./.test(origin)) {
-          known.origin = origin.replace(/^http:/, 'https:')
+        if (known.origin.startsWith('https://m.') && !/^https?:\/\/m\./u.test(origin)) {
+          known.origin = origin.replace(/^http:/u, 'https:')
         }
+      } else {
+        sites.set(host, { host, origin: origin.replace(/^http:/u, 'https:'), rank: weighted, presence: 1 })
       }
       seenHere.add(host)
     }
   }
-  return [...sites.values()].sort((a, b) => a.rank - b.rank || b.presence - a.presence || a.host.localeCompare(b.host))
+  return [...sites.values()].toSorted((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank
+    if (a.presence !== b.presence) return b.presence - a.presence
+    return a.host.localeCompare(b.host)
+  })
 }

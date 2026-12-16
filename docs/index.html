@@ -1,165 +1,419 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Top Feeds</title>
-<meta name="description" content="The most visited sites you can follow by RSS, by language and category. Free static API.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>">
-<style>
-  :root { color-scheme: light dark; --line: light-dark(#e4e4e8, #2c2c30); --soft: light-dark(#f1f1f4, #1e1e21); --dim: light-dark(#66666e, #a0a0a8) }
-  * { box-sizing: border-box }
-  body { margin: 0 auto; padding: 24px 16px 48px; max-width: 1000px; font: 16px/1.4 system-ui, sans-serif; background: light-dark(#fff, #111113) }
-  header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px }
-  h1 { flex: 1; margin: 0; font-size: 30px; letter-spacing: -.02em }
-  h1 a { color: inherit; text-decoration: none }
-  h2 { margin: 24px 0 8px; font-size: 22px }
-  select, input, button { font: inherit; color: inherit; border: 0; border-radius: 12px; background: var(--soft) }
-  select { padding: 10px 12px; max-width: 50% }
-  input { width: 100%; padding: 12px 16px; margin-bottom: 16px }
-  button { padding: 8px 12px; font-size: 14px; white-space: nowrap; cursor: pointer }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px }
-  .tile { position: relative; display: flex; align-items: end; height: 108px; padding: 12px 14px; border-radius: 16px; overflow: hidden; color: #fff; font-weight: 600; font-size: 17px; line-height: 1.2; text-decoration: none; text-shadow: 0 1px 3px #0006 }
-  .tile span { position: absolute; top: 10px; inset-inline-end: 12px; font-size: 38px; line-height: 1; text-shadow: none }
-  ul { list-style: none; margin: 0; padding: 0 }
-  li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line) }
-  li a { flex: 1; min-width: 0; color: inherit; text-decoration: none; font-weight: 500; overflow-wrap: anywhere }
-  small { display: block; color: var(--dim); font-weight: 400 }
-  footer, .note { color: var(--dim); font-size: 14px }
-  footer { margin-top: 32px }
-  footer a, .back { color: light-dark(#0a62d0, #6cb0ff) }
-  .back { text-decoration: none }
-  :focus-visible { outline: 3px solid #3b8bff; outline-offset: 2px }
-</style>
-</head>
-<body>
-<header>
-  <h1><a href="#">Top Feeds</a></h1>
-  <select id="picker" aria-label="Language"></select>
-</header>
-<input id="search" type="search" autocomplete="off">
-<main id="main" aria-live="polite"></main>
-<footer id="footer"></footer>
-<script type="module">
-const LOOK = {
-  news: ['📰', '#e5484d', '#8e1f3b'], local: ['📍', '#f2803a', '#b23a1e'], business: ['💼', '#2f7d6b', '#12433f'],
-  tech: ['📱', '#4b7bec', '#2a3f9d'], dev: ['💻', '#5b5f77', '#23263a'], science: ['🔬', '#1aa3b8', '#0c5471'],
-  health: ['🩺', '#e8638c', '#96306a'], sports: ['⚽', '#35a853', '#14683f'], gaming: ['🎮', '#8b5cf6', '#4a2aa8'],
-  screen: ['🎬', '#c0392b', '#4d1526'], music: ['🎵', '#ec4899', '#7c2d92'], culture: ['🎨', '#d08a1d', '#8a4415'],
-  food: ['🍳', '#ee9b1f', '#c2491d'], travel: ['✈️', '#39a0ed', '#1b5fa8'], style: ['👗', '#d66ba0', '#7a3a86'],
-  home: ['🛋️', '#a9744f', '#5f3b2a'], auto: ['🚗', '#64748b', '#2a3646'], family: ['🧸', '#e0915c', '#a1456a'],
-  planet: ['🌍', '#4aa564', '#1d5f5a'], deals: ['🏷️', '#d9a514', '#a2560c'],
-}
-const TEXT = {
-  en: ['Search a site', 'All categories', 'Copy feed', 'Copied', 'No site found.', 'sites', 'Code and API'],
-  fr: ['Rechercher un site', 'Toutes les catégories', 'Copier le flux', 'Copié', 'Aucun site trouvé.', 'sites', 'Code et API'],
-  de: ['Website suchen', 'Alle Kategorien', 'Feed kopieren', 'Kopiert', 'Keine Website gefunden.', 'Websites', 'Code und API'],
-  es: ['Buscar un sitio', 'Todas las categorías', 'Copiar feed', 'Copiado', 'No se encontró ningún sitio.', 'sitios', 'Código y API'],
-  it: ['Cerca un sito', 'Tutte le categorie', 'Copia feed', 'Copiato', 'Nessun sito trovato.', 'siti', 'Codice e API'],
-  pt: ['Buscar um site', 'Todas as categorias', 'Copiar feed', 'Copiado', 'Nenhum site encontrado.', 'sites', 'Código e API'],
-  ar: ['ابحث عن موقع', 'كل الفئات', 'نسخ الخلاصة', 'تم النسخ', 'لم يُعثر على أي موقع.', 'موقع', 'الكود وواجهة API'],
-  ja: ['サイトを検索', 'すべてのカテゴリ', 'フィードをコピー', 'コピーしました', 'サイトが見つかりません。', 'サイト', 'コードとAPI'],
-  ko: ['사이트 검색', '모든 카테고리', '피드 복사', '복사됨', '사이트를 찾을 수 없습니다.', '개 사이트', '코드 및 API'],
-  'zh-Hans': ['搜索网站', '所有分类', '复制订阅源', '已复制', '未找到网站。', '个网站', '代码与 API'],
-}
-const textIn = (id) => {
-  const [search, back, copy, copied, none, sites, source] = TEXT[id]
-  return { search, back, copy, copied, none, sites, source }
-}
-const $ = (id) => document.getElementById(id)
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props)
-  node.append(...children)
-  return node
-}
-const load = async (id) => {
-  const response = await fetch(`v1/${id}.json`)
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  return response.json()
-}
-const languageName = (code, shownIn) => {
-  const name = new Intl.DisplayNames([shownIn], { type: 'language' }).of(code)
-  return name[0].toLocaleUpperCase(shownIn) + name.slice(1)
-}
-const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Top Feeds</title>
+    <meta
+      name="description"
+      content="The most visited sites you can follow by RSS, by language and category. Free static API."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --line: light-dark(#e4e4e8, #2c2c30);
+        --soft: light-dark(#f1f1f4, #1e1e21);
+        --dim: light-dark(#66666e, #a0a0a8);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        padding: 24px 16px 48px;
+        max-width: 1000px;
+        font:
+          16px/1.4 system-ui,
+          sans-serif;
+        background: light-dark(#fff, #111113);
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        flex: 1;
+        margin: 0;
+        font-size: 30px;
+        letter-spacing: -0.02em;
+      }
+      h1 a {
+        color: inherit;
+        text-decoration: none;
+      }
+      h2 {
+        margin: 24px 0 8px;
+        font-size: 22px;
+      }
+      select,
+      input,
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        border-radius: 12px;
+        background: var(--soft);
+      }
+      select {
+        padding: 10px 12px;
+        max-width: 50%;
+      }
+      input {
+        width: 100%;
+        padding: 12px 16px;
+        margin-bottom: 16px;
+      }
+      button {
+        padding: 8px 12px;
+        font-size: 14px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        gap: 12px;
+      }
+      .tile {
+        position: relative;
+        display: flex;
+        align-items: end;
+        height: 108px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        overflow: hidden;
+        color: #fff;
+        font-weight: 600;
+        font-size: 17px;
+        line-height: 1.2;
+        text-decoration: none;
+        text-shadow: 0 1px 3px #0006;
+      }
+      .tile span {
+        position: absolute;
+        top: 10px;
+        inset-inline-end: 12px;
+        font-size: 38px;
+        line-height: 1;
+        text-shadow: none;
+      }
+      .tile b {
+        position: absolute;
+        top: 12px;
+        inset-inline-start: 14px;
+        font-size: 13px;
+        font-weight: 500;
+        opacity: 0.75;
+      }
+      li img {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: var(--soft);
+        object-fit: contain;
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      li a {
+        flex: 1;
+        min-width: 0;
+        color: inherit;
+        text-decoration: none;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+      }
+      small {
+        display: block;
+        color: var(--dim);
+        font-weight: 400;
+      }
+      footer,
+      .note {
+        color: var(--dim);
+        font-size: 14px;
+      }
+      footer {
+        margin-top: 32px;
+      }
+      footer a,
+      .back {
+        color: light-dark(#0a62d0, #6cb0ff);
+      }
+      .back {
+        text-decoration: none;
+      }
+      :focus-visible {
+        outline: 3px solid #3b8bff;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1><a href="#">Top Feeds</a></h1>
+      <select id="picker" aria-label="Language"></select>
+    </header>
+    <input id="search" type="search" autocomplete="off" />
+    <main id="main" aria-live="polite"></main>
+    <footer id="footer"></footer>
+    <script type="module">
+      const LOOK = {
+        news: ['📰', '#e5484d', '#8e1f3b'],
+        local: ['📍', '#f2803a', '#b23a1e'],
+        business: ['💼', '#2f7d6b', '#12433f'],
+        marketing: ['📣', '#e0628a', '#8a2a55'],
+        tech: ['📱', '#4b7bec', '#2a3f9d'],
+        dev: ['💻', '#5b5f77', '#23263a'],
+        security: ['🔐', '#3f4c5a', '#14202b'],
+        design: ['🎨', '#d1607a', '#6a2c70'],
+        science: ['🔬', '#1aa3b8', '#0c5471'],
+        health: ['🩺', '#e8638c', '#96306a'],
+        sports: ['⚽', '#35a853', '#14683f'],
+        gaming: ['🎮', '#8b5cf6', '#4a2aa8'],
+        screen: ['🎬', '#c0392b', '#4d1526'],
+        music: ['🎵', '#ec4899', '#7c2d92'],
+        culture: ['🎨', '#d08a1d', '#8a4415'],
+        food: ['🍳', '#ee9b1f', '#c2491d'],
+        travel: ['✈️', '#39a0ed', '#1b5fa8'],
+        style: ['👗', '#d66ba0', '#7a3a86'],
+        home: ['🛋️', '#a9744f', '#5f3b2a'],
+        auto: ['🚗', '#64748b', '#2a3646'],
+        parenting: ['🧸', '#e0915c', '#a1456a'],
+        planet: ['🌍', '#4aa564', '#1d5f5a'],
+        deals: ['🏷️', '#d9a514', '#a2560c'],
+      }
+      const TEXT = {
+        en: ['Search a site', 'All categories', 'Copy feed', 'Copied', 'No site found.', 'sites', 'Code and API'],
+        fr: [
+          'Rechercher un site',
+          'Toutes les catégories',
+          'Copier le flux',
+          'Copié',
+          'Aucun site trouvé.',
+          'sites',
+          'Code et API',
+        ],
+        de: [
+          'Website suchen',
+          'Alle Kategorien',
+          'Feed kopieren',
+          'Kopiert',
+          'Keine Website gefunden.',
+          'Websites',
+          'Code und API',
+        ],
+        es: [
+          'Buscar un sitio',
+          'Todas las categorías',
+          'Copiar feed',
+          'Copiado',
+          'No se encontró ningún sitio.',
+          'sitios',
+          'Código y API',
+        ],
+        it: [
+          'Cerca un sito',
+          'Tutte le categorie',
+          'Copia feed',
+          'Copiato',
+          'Nessun sito trovato.',
+          'siti',
+          'Codice e API',
+        ],
+        pt: [
+          'Buscar um site',
+          'Todas as categorias',
+          'Copiar feed',
+          'Copiado',
+          'Nenhum site encontrado.',
+          'sites',
+          'Código e API',
+        ],
+        ar: ['ابحث عن موقع', 'كل الفئات', 'نسخ الخلاصة', 'تم النسخ', 'لم يُعثر على أي موقع.', 'موقع', 'الكود وواجهة API'],
+        ja: [
+          'サイトを検索',
+          'すべてのカテゴリ',
+          'フィードをコピー',
+          'コピーしました',
+          'サイトが見つかりません。',
+          'サイト',
+          'コードとAPI',
+        ],
+        ko: [
+          '사이트 검색',
+          '모든 카테고리',
+          '피드 복사',
+          '복사됨',
+          '사이트를 찾을 수 없습니다.',
+          '개 사이트',
+          '코드 및 API',
+        ],
+        'zh-Hans': ['搜索网站', '所有分类', '复制订阅源', '已复制', '未找到网站。', '个网站', '代码与 API'],
+      }
+      const textIn = (id) => {
+        const [search, back, copy, copied, none, sites, source] = TEXT[id]
+        return { search, back, copy, copied, none, sites, source }
+      }
+      const $ = (id) => document.getElementById(id)
+      const el = (tag, props = {}, ...children) => {
+        const node = Object.assign(document.createElement(tag), props)
+        node.append(...children)
+        return node
+      }
+      const load = async (id) => {
+        const response = await fetch(`v1/${id}.json`)
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return response.json()
+      }
+      const languageName = (code, shownIn) => {
+        const name = new Intl.DisplayNames([shownIn], { type: 'language' }).of(code)
+        return name[0].toLocaleUpperCase(shownIn) + name.slice(1)
+      }
+      const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-let catalogs = []
-let catalog = null
-let t = textIn('en')
+      let catalogs = []
+      let catalog = null
+      let t = textIn('en')
 
-function siteList(sites) {
-  return el('ul', {}, ...sites.map((site) => {
-    const host = new URL(site.site).hostname.replace(/^www\./, '')
-    const copy = el('button', { type: 'button', textContent: t.copy, title: site.feed })
-    copy.onclick = async () => {
-      await navigator.clipboard.writeText(site.feed)
-      copy.textContent = t.copied
-      setTimeout(() => (copy.textContent = t.copy), 1500)
-    }
-    const detail = site.language ? `${host} · ${languageName(site.language, document.documentElement.lang)}` : host
-    return el('li', {}, el('a', { href: site.site, rel: 'noopener' }, site.name, el('small', { textContent: detail })), copy)
-  }))
-}
+      function siteList(sites) {
+        return el(
+          'ul',
+          {},
+          ...sites.map((site) => {
+            const host = new URL(site.site).hostname.replace(/^www\./, '')
+            const copy = el('button', { type: 'button', textContent: t.copy, title: site.feed })
+            copy.onclick = async () => {
+              await navigator.clipboard.writeText(site.feed)
+              copy.textContent = t.copied
+              setTimeout(() => (copy.textContent = t.copy), 1500)
+            }
+            const detail = site.language
+              ? `${host} · ${languageName(site.language, document.documentElement.lang)}`
+              : host
+            const icon = el('img', { alt: '', loading: 'lazy', width: 32, height: 32 })
+            icon.onerror = () => (icon.style.visibility = 'hidden')
+            if (site.icon) icon.src = site.icon
+            else icon.style.visibility = 'hidden'
+            return el(
+              'li',
+              {},
+              icon,
+              el('a', { href: site.site, rel: 'noopener' }, site.name, el('small', { textContent: detail })),
+              copy,
+            )
+          }),
+        )
+      }
 
-function show() {
-  const query = plain($('search').value.trim())
-  const category = catalog.categories.find(({ id }) => id === location.hash.split('/')[1])
-  if (query) {
-    const found = new Map()
-    for (const { sites } of catalog.categories)
-      for (const site of sites) if (plain(`${site.name} ${site.site}`).includes(query)) found.set(site.feed, site)
-    $('main').replaceChildren(found.size ? siteList([...found.values()]) : el('p', { className: 'note', textContent: t.none }))
-  } else if (category) {
-    $('main').replaceChildren(
-      el('a', { className: 'back', href: `#${catalog.id}`, textContent: `${document.documentElement.dir === 'rtl' ? '›' : '‹'} ${t.back}` }),
-      el('h2', { textContent: `${LOOK[category.id]?.[0] ?? ''} ${category.name}` }),
-      siteList(category.sites),
-    )
-  } else {
-    $('main').replaceChildren(el('nav', { className: 'grid' }, ...catalog.categories.map(({ id, name }) => {
-      const [emoji, from, to] = LOOK[id] ?? ['📄', '#777', '#333']
-      const tile = el('a', { className: 'tile', href: `#${catalog.id}/${id}` }, name, el('span', { textContent: emoji, ariaHidden: 'true' }))
-      tile.style.background = `linear-gradient(135deg, ${from}, ${to})`
-      return tile
-    })))
-  }
-}
+      function show() {
+        const query = plain($('search').value.trim())
+        const category = catalog.categories.find(({ id }) => id === location.hash.split('/')[1])
+        if (query) {
+          const found = new Map()
+          for (const { sites } of catalog.categories)
+            for (const site of sites) if (plain(`${site.name} ${site.site}`).includes(query)) found.set(site.feed, site)
+          $('main').replaceChildren(
+            found.size ? siteList([...found.values()]) : el('p', { className: 'note', textContent: t.none }),
+          )
+        } else if (category) {
+          $('main').replaceChildren(
+            el('a', {
+              className: 'back',
+              href: `#${catalog.id}`,
+              textContent: `${document.documentElement.dir === 'rtl' ? '›' : '‹'} ${t.back}`,
+            }),
+            el('h2', { textContent: `${LOOK[category.id]?.[0] ?? ''} ${category.name}` }),
+            siteList(category.sites),
+          )
+        } else {
+          $('main').replaceChildren(
+            el(
+              'nav',
+              { className: 'grid' },
+              ...catalog.categories.map(({ id, name, sites }) => {
+                const [emoji, from, to] = LOOK[id] ?? ['📄', '#777', '#333']
+                const tile = el(
+                  'a',
+                  { className: 'tile', href: `#${catalog.id}/${id}` },
+                  name,
+                  el('b', { textContent: sites.length, title: `${sites.length} ${t.sites}` }),
+                  el('span', { textContent: emoji, ariaHidden: 'true' }),
+                )
+                tile.style.background = `linear-gradient(135deg, ${from}, ${to})`
+                return tile
+              }),
+            ),
+          )
+        }
+      }
 
-async function route() {
-  const wanted = location.hash.slice(1).split('/')[0]
-  const known = (id) => catalogs.find((item) => item.id === id)
-  const browser = navigator.languages.map((tag) => catalogs.find(({ id }) => id.split('-')[0] === tag.split('-')[0])?.id).find(Boolean)
-  const { id, language, month, sites } = known(wanted) ?? known(browser) ?? known('global') ?? catalogs[0]
-  if (catalog?.id !== id) {
-    catalog = await load(id)
-    const shownIn = TEXT[language] ? language : 'en'
-    t = textIn(shownIn)
-    document.documentElement.lang = shownIn
-    document.documentElement.dir = shownIn === 'ar' ? 'rtl' : 'ltr'
-    $('search').value = ''
-    $('search').placeholder = t.search
-    $('search').ariaLabel = t.search
-    $('picker').value = id
-    const date = new Date(Date.UTC(+month.slice(0, 4), +month.slice(4) - 1)).toLocaleDateString(shownIn, { month: 'long', year: 'numeric', timeZone: 'UTC' })
-    $('footer').replaceChildren(`${sites} ${t.sites} · ${date} · `, el('a', { href: 'https://github.com/MoOx/top-feeds', textContent: t.source }))
-  }
-  show()
-}
+      async function route() {
+        const wanted = location.hash.slice(1).split('/')[0]
+        const known = (id) => catalogs.find((item) => item.id === id)
+        const browser = navigator.languages
+          .map((tag) => catalogs.find(({ id }) => id.split('-')[0] === tag.split('-')[0])?.id)
+          .find(Boolean)
+        const { id, language, month, sites } = known(wanted) ?? known(browser) ?? known('global') ?? catalogs[0]
+        if (catalog?.id !== id) {
+          catalog = await load(id)
+          const shownIn = TEXT[language] ? language : 'en'
+          t = textIn(shownIn)
+          document.documentElement.lang = shownIn
+          document.documentElement.dir = shownIn === 'ar' ? 'rtl' : 'ltr'
+          $('search').value = ''
+          $('search').placeholder = t.search
+          $('search').ariaLabel = t.search
+          $('picker').value = id
+          const date = new Date(Date.UTC(+month.slice(0, 4), +month.slice(4) - 1)).toLocaleDateString(shownIn, {
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+          })
+          $('footer').replaceChildren(
+            `${sites} ${t.sites} · ${date} · `,
+            el('a', { href: 'https://github.com/MoOx/top-feeds', textContent: t.source }),
+          )
+        }
+        show()
+      }
 
-const run = (task) => task().catch(() => $('main').replaceChildren(el('p', { className: 'note', textContent: 'The catalog could not be loaded.' })))
-$('search').oninput = () => catalog && show()
-$('picker').onchange = () => (location.hash = $('picker').value)
-addEventListener('hashchange', () => {
-  $('search').value = ''
-  scrollTo(0, 0)
-  run(route)
-})
-run(async () => {
-  ;({ catalogs } = await load('index'))
-  $('picker').append(...catalogs.map(({ id, language }) =>
-    el('option', { value: id, textContent: language ? languageName(language, language) : 'International' })))
-  await route()
-})
-</script>
-</body>
+      const run = (task) =>
+        task().catch(() =>
+          $('main').replaceChildren(el('p', { className: 'note', textContent: 'The catalog could not be loaded.' })),
+        )
+      $('search').oninput = () => catalog && show()
+      $('picker').onchange = () => (location.hash = $('picker').value)
+      addEventListener('hashchange', () => {
+        $('search').value = ''
+        scrollTo(0, 0)
+        run(route)
+      })
+      run(async () => {
+        ;({ catalogs } = await load('index'))
+        $('picker').append(
+          ...catalogs.map(({ id, language }) =>
+            el('option', { value: id, textContent: language ? languageName(language, language) : 'International' }),
+          ),
+        )
+        await route()
+      })
+    </script>
+  </body>
 </html>

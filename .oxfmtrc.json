@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "semi": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  "ignorePatterns": ["docs/v1/*.json", "src/schemas.generated.json", ".cache", "reports", "overrides.json"],
+  "sortImports": {},
+  "sortPackageJson": true
+}

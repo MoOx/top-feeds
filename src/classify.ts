@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 
+import type { CategoryId } from './api.ts'
 import { CATEGORIES, OTHER } from './config.ts'
 import type { Probe } from './probe.ts'
+import type { Shapes } from './shapes.ts'
+import { parse, schemaOf } from './validate.ts'
 
 /**
  * A local model, through Ollama, reads what a site publishes and says what it
@@ -24,10 +27,31 @@ export type Verdict = {
   editorial: boolean
   /** Sexual or pornographic content: never offered, not even by name. */
   adult: boolean
+  /** A category id, or one an earlier wording of the instructions had. */
   category: string
 }
 
-const OLLAMA = process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434'
+/** What the model answers, before what is known of the question is added. */
+export type VerdictAnswer = {
+  name: string
+  language: string
+  editorial: boolean
+  adult: boolean
+  category: CategoryId | 'other'
+}
+
+export type CheckAnswer = { fits: boolean }
+
+export type VetAnswer = { piracy: boolean; gambling: boolean }
+
+export type KindName = 'publication' | 'organization' | 'shop' | 'service' | 'community'
+
+export type KindAnswer = { kind: KindName }
+
+/** What Ollama's chat answers, of what is read. */
+export type OllamaReply = { message: { content: string } }
+
+const OLLAMA = process.env['OLLAMA_HOST'] ?? 'http://127.0.0.1:11434'
 
 const SYSTEM = [
   'You sort websites for the catalog of a news and feed reading app.',
@@ -47,20 +71,8 @@ const SYSTEM = [
 
 export const PROMPT_VERSION = createHash('sha256').update(SYSTEM).digest('hex').slice(0, 8)
 
-const SCHEMA = {
-  type: 'object',
-  properties: {
-    name: { type: 'string' },
-    language: { type: 'string' },
-    editorial: { type: 'boolean' },
-    adult: { type: 'boolean' },
-    category: { type: 'string', enum: [...CATEGORIES.map((category) => category.id), OTHER] },
-  },
-  required: ['name', 'language', 'editorial', 'adult', 'category'],
-}
-
-function describe(site: Probe): string {
-  const feed = site.feed
+export function describe(site: Probe): string {
+  const { feed } = site
   const lines = [`Address: ${site.host}`]
   if (site.siteName) lines.push(`Site name: ${site.siteName}`)
   if (site.pageTitle) lines.push(`Page title: ${site.pageTitle}`)
@@ -71,7 +83,13 @@ function describe(site: Probe): string {
 }
 
 /** One question to the local model, answered in JSON that follows the schema. */
-async function ask<T>(model: string, system: string, user: string, schema: object): Promise<T> {
+/** Asks the model, held to the shape of the answer by its schema, and checks what comes back. */
+export async function ask<K extends 'VerdictAnswer' | 'CheckAnswer' | 'VetAnswer' | 'KindAnswer'>(
+  model: string,
+  system: string,
+  user: string,
+  answer: K,
+): Promise<Shapes[K]> {
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -81,7 +99,7 @@ async function ask<T>(model: string, system: string, user: string, schema: objec
         { role: 'system', content: system },
         { role: 'user', content: user },
       ],
-      format: schema,
+      format: schemaOf(answer),
       think: false,
       stream: false,
       keep_alive: '30m',
@@ -89,18 +107,13 @@ async function ask<T>(model: string, system: string, user: string, schema: objec
     }),
   })
   if (!response.ok) throw new Error(`Ollama: HTTP ${response.status} ${await response.text()}`)
-  const body = (await response.json()) as { message: { content: string } }
-  return JSON.parse(body.message.content) as T
+  const body = parse('OllamaReply', await response.json())
+  return parse(answer, JSON.parse(body.message.content))
 }
 
 export async function classify(site: Probe, model: string): Promise<Verdict> {
   if (!site.feed) throw new Error(`${site.host} has no feed to read`)
-  const answer = await ask<Omit<Verdict, 'host' | 'model' | 'prompt' | 'feedUrl'>>(
-    model,
-    SYSTEM,
-    describe(site),
-    SCHEMA,
-  )
+  const answer = await ask(model, SYSTEM, describe(site), 'VerdictAnswer')
   return {
     host: site.host,
     model,
@@ -129,6 +142,7 @@ const CHECK_SYSTEM = [
   'False when the subject is only one topic among others on the site, or when the site is a shop, a',
   "company's or organization's own pages, a service, a tool, a forum, a database or a reference, or when",
   'it offers downloads or copies of music, films, series, comics, games or apps.',
+  'False as well when the site is devoted to a single artist, band, celebrity, sports team or club, or a single game: a fan site or an official site.',
 ].join('\n')
 
 export const CHECK_VERSION = createHash('sha256')
@@ -139,11 +153,7 @@ export const CHECK_VERSION = createHash('sha256')
 export async function check(site: Probe, category: string, model: string): Promise<Check> {
   if (!site.feed) throw new Error(`${site.host} has no feed to read`)
   const about = CATEGORIES.find((known) => known.id === category)?.about ?? category
-  const answer = await ask<{ fits: boolean }>(model, CHECK_SYSTEM, `${describe(site)}\n\nSubject: ${about}`, {
-    type: 'object',
-    properties: { fits: { type: 'boolean' } },
-    required: ['fits'],
-  })
+  const answer = await ask(model, CHECK_SYSTEM, `${describe(site)}\n\nSubject: ${about}`, 'CheckAnswer')
   return { host: site.host, model, prompt: CHECK_VERSION, feedUrl: site.feed.url, category, fits: answer.fits }
 }
 
@@ -173,11 +183,7 @@ export const VET_VERSION = createHash('sha256').update(VET_SYSTEM).digest('hex')
 
 export async function vet(site: Probe, model: string): Promise<Vetting> {
   if (!site.feed) throw new Error(`${site.host} has no feed to read`)
-  const answer = await ask<{ piracy: boolean; gambling: boolean }>(model, VET_SYSTEM, describe(site), {
-    type: 'object',
-    properties: { piracy: { type: 'boolean' }, gambling: { type: 'boolean' } },
-    required: ['piracy', 'gambling'],
-  })
+  const answer = await ask(model, VET_SYSTEM, describe(site), 'VetAnswer')
   return {
     host: site.host,
     model,
@@ -186,4 +192,31 @@ export async function vet(site: Probe, model: string): Promise<Vetting> {
     piracy: answer.piracy,
     gambling: answer.gambling,
   }
+}
+
+/**
+ * What a site is, asked of sites no source vouches for: a newspaper and a hospital both have
+ * a feed of news, and only one is a publication. Asked on its own, as the question of whether a
+ * site is editorial, among others, lets most organizations through.
+ */
+export type Kind = { host: string; model: string; prompt: string; feedUrl: string; kind: KindName }
+
+const KIND_SYSTEM = [
+  'You sort websites for the catalog of a news and feed reading app, which lists publications people follow for what they write.',
+  "Given a site's address, names, description and the latest titles of its feed, answer in JSON with what the site is:",
+  '- publication: its purpose is publishing: a newspaper, magazine, news site, radio or TV newsroom, blog, creator,',
+  '  review or recipe site, deal hunter. It may sell ads or subscriptions.',
+  '- organization: a company, brand, bank, insurer, hospital, clinic, pharmacy, school, university, public body,',
+  '  club, federation, association, venue or transport operator, even when it publishes news, advice or a blog.',
+  '- shop: it sells products or services, even with a blog or buying guides of its own.',
+  '- service: a tool, an app, a game, weather, prices, listings, downloads, streams or a database.',
+  '- community: a forum or a site whose posts are written by its members.',
+].join('\n')
+
+export const KIND_VERSION = createHash('sha256').update(KIND_SYSTEM).digest('hex').slice(0, 8)
+
+export async function kind(site: Probe, model: string): Promise<Kind> {
+  if (!site.feed) throw new Error(`${site.host} has no feed to read`)
+  const answer = await ask(model, KIND_SYSTEM, describe(site), 'KindAnswer')
+  return { host: site.host, model, prompt: KIND_VERSION, feedUrl: site.feed.url, kind: answer.kind }
 }

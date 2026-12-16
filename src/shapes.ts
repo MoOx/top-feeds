@@ -1,0 +1,41 @@
+import type { Catalog, CatalogIndex } from './api.ts'
+import type {
+  Check,
+  CheckAnswer,
+  Kind,
+  KindAnswer,
+  OllamaReply,
+  Verdict,
+  VerdictAnswer,
+  VetAnswer,
+  Vetting,
+} from './classify.ts'
+import type { Icon } from './icon.ts'
+import type { Overrides } from './overrides.ts'
+import type { Probe, Screening, Signal } from './probe.ts'
+import type { HnSearch } from './sources.ts'
+
+/**
+ * Every shape read from outside the code (the model, the web, the cache, overrides.json) or
+ * written for others (the API), by name. `npm run schema` generates their JSON Schemas from
+ * these types into schemas.generated.json, which validate.ts checks data against.
+ */
+export type Shapes = {
+  Catalog: Catalog
+  CatalogIndex: CatalogIndex
+  Check: Check
+  CheckAnswer: CheckAnswer
+  HnSearch: HnSearch
+  Icon: Icon
+  Kind: Kind
+  KindAnswer: KindAnswer
+  OllamaReply: OllamaReply
+  Overrides: Overrides
+  Probe: Probe
+  Screening: Screening
+  Signal: Signal
+  Verdict: Verdict
+  VerdictAnswer: VerdictAnswer
+  VetAnswer: VetAnswer
+  Vetting: Vetting
+}

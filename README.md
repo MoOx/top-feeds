@@ -1,17 +1,18 @@
 # Top Feeds
 
-The most visited sites you can follow by RSS or Atom, by language and category.
+Sites worth following by RSS or Atom, by language and category: publications that several sources
+vouch for, ordered by how much they are visited.
 
 - **Browse**: https://moox.github.io/top-feeds/
 - **API**: static JSON files, no key, about 10 KB compressed per catalog
 
 ## API
 
-| File | Content |
-|---|---|
-| [`v1/index.json`](https://moox.github.io/top-feeds/v1/index.json) | the catalogs there are, with their language, month and number of sites |
-| `v1/<language>.json` | sites in a language, such as [`v1/fr.json`](https://moox.github.io/top-feeds/v1/fr.json) |
-| [`v1/global.json`](https://moox.github.io/top-feeds/v1/global.json) | the most visited sites worldwide, in any language |
+| File                                                                | Content                                                                                  |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`v1/index.json`](https://moox.github.io/top-feeds/v1/index.json)   | the catalogs there are, with their language, month and number of sites                   |
+| `v1/<language>.json`                                                | sites in a language, such as [`v1/fr.json`](https://moox.github.io/top-feeds/v1/fr.json) |
+| [`v1/global.json`](https://moox.github.io/top-feeds/v1/global.json) | the most visited sites worldwide, in any language                                        |
 
 ```json
 {
@@ -22,29 +23,83 @@ The most visited sites you can follow by RSS or Atom, by language and category.
     {
       "id": "news",
       "name": "Actualité",
-      "sites": [{ "name": "Le Monde", "site": "https://www.lemonde.fr/", "feed": "https://www.lemonde.fr/rss/une.xml" }]
+      "sites": [
+        {
+          "name": "Le Monde",
+          "site": "https://www.lemonde.fr/",
+          "feed": "https://www.lemonde.fr/rss/une.xml",
+          "icon": "https://www.lemonde.fr/bucket/resources/front/static/img/logos/pwa-180.png"
+        }
+      ]
     }
   ]
 }
 ```
 
-Categories hold 50 sites at most, the most visited first: take the first 10 for a short
-list. Category ids are the same in every catalog. A category without a site is left out. In
-`global.json`, `language` is null and each site has its own.
+| Field      | Content                                                                                                                                                                          |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | the publication's name                                                                                                                                                           |
+| `site`     | its home page                                                                                                                                                                    |
+| `feed`     | its RSS or Atom feed, checked to have published in the last 30 days                                                                                                              |
+| `icon`     | optional: the icon it gives phones' home screens, else the largest it declares, else `/favicon.ico`, checked to answer an image. Size and format vary: draw it in a fixed square |
+| `language` | only in `global.json`, where the catalog's `language` is null                                                                                                                    |
+
+Categories hold 50 sites at most, best first: take the first 10 for a short list. A category
+with fewer than 5 sites is left out of a catalog. Category ids are the same in every catalog,
+and `name` is given in the catalog's language: `news`, `local`, `business`, `marketing`,
+`tech`, `dev`, `security`, `design`, `science`, `health`, `sports`, `gaming`, `screen` (films
+and series), `music`, `culture`, `food`, `travel`, `style`, `home`, `auto`, `parenting`, `planet`,
+`deals`. Ids can be added, never changed: an app should skip one it does not know.
+
+### Types
+
+The shapes above are TypeScript types in [`src/api.ts`](src/api.ts), which has no import. To use them:
+
+- download [`v1/api.d.ts`](https://moox.github.io/top-feeds/v1/api.d.ts) next to your code;
+- or install the repository and import them:
+
+  ```sh
+  npm install --save-dev github:MoOx/top-feeds
+  ```
+
+  ```ts
+  import type { Catalog, CatalogIndex, CategoryId } from 'top-feeds/api'
+  ```
+
+[`v1/schema.json`](https://moox.github.io/top-feeds/v1/schema.json) is the JSON Schema generated
+from these types, to check a file before trusting it. Each build checks the files it writes
+against it.
+
+Files are rebuilt each month and keep their shape within `v1`. Served by GitHub Pages, with
+CORS open to every origin.
 
 ## How sites are chosen
 
 Nobody pays for a place. `src/config.ts` holds the settings, and no site is named in the
 code: the few corrections made by hand are in `overrides.json`.
 
-1. **Candidates**: the most visited sites of the Chrome UX Report, by country or worldwide.
+1. **Candidates**, from several sources:
+   - [Wikidata](https://www.wikidata.org): newspapers, magazines, news sites and agencies, blogs,
+     with their official site, language and country;
+   - [awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds): feeds picked by
+     subject and by country;
+   - the sites most shared on [Hacker News](https://news.ycombinator.com) and
+     [Lobsters](https://lobste.rs) over a year, for development and security;
+   - the most visited sites of the Chrome UX Report, by country or worldwide, which also give
+     the order.
 2. **Screening**: Cloudflare's family resolver (1.1.1.3) leaves out adult and malware sites.
-3. **Reading**: the home page, and the feed it declares or keeps at a usual address.
+3. **Reading**: the home page, and the feed it declares or keeps at a usual address, else the
+   one a source gives. A feed a source gives that only a hosting service serves is left out.
 4. **Activity**: a feed with nothing new for 30 days is left out.
 5. **Classification**: a local model (`qwen3:8b`, through Ollama) reads the site's names and
    latest titles. It gives the language, the category, and whether it is a publication.
-6. **Second look**: the model is asked again whether the category is the site's main subject,
-   then whether the site offers pirated works or gambling.
+6. **Publication or not**: a site no source vouches for, and without a sitemap for news, is kept
+   only when a larger model (`qwen3:14b`) also calls it a publication rather than a shop, a
+   service, an organization or a forum.
+7. **Second look**: the model is asked again whether the category is the site's main subject
+   (a site devoted to one artist, team or game does not fit), then whether the site offers
+   pirated works or gambling.
+8. **Icon**: read from the home page of each site shown.
 
 A small model makes mistakes: some sites are in the wrong category, missing, or should not
 be there. Being listed is not an endorsement.
@@ -67,7 +122,8 @@ works, gambling, shops, and companies' own pages, as none of them is something t
 
 ## Build
 
-Needs Node 24 or later, and [Ollama](https://ollama.com) with `ollama pull qwen3:8b`.
+Needs Node 24 or later, and [Ollama](https://ollama.com) with `ollama pull qwen3:8b` and
+`ollama pull qwen3:14b`.
 
 ```sh
 npm install
@@ -76,7 +132,13 @@ npm run build -- fr      # one catalog
 ```
 
 Options: `--top 50` (sites per category), `--limit 200` (first sites only, for a quick try),
-`--month 202611`, `--model`, `--read-only` (stop before the model).
+`--month 202611`, `--model`, `--read-only` (stop before the model), `--no-crux` (other sources only).
+
+Before a commit, `npm run check` regenerates the schemas from the types (`npm run schema`) and
+fails if they changed, then runs TypeScript, [oxlint](https://oxc.rs) with type-aware rules, and
+[oxfmt](https://oxc.rs). Every shape read from outside (the model's answers, Hacker News, the
+cache, `overrides.json`) is checked against a JSON Schema generated from its type, listed in
+`src/shapes.ts`: none is written by hand.
 
 The API files go to `docs/v1/`, and a report to judge them by to `reports/`. The first build
 of a catalog takes a few hours on a laptop. Answers are kept in `.cache/`, so the next months
@@ -89,5 +151,8 @@ Code: [MIT](LICENSE). Data in `docs/v1/`: [CC BY 4.0](https://creativecommons.or
 credit "Top Feeds" with a link to this repository.
 
 Built from the [Chrome UX Report](https://developer.chrome.com/docs/crux) by Google (CC BY
-4.0), through [zakird/crux-top-lists](https://github.com/zakird/crux-top-lists). Changes:
-filtered and classified as described above. Names and feeds belong to their publishers.
+4.0), through [zakird/crux-top-lists](https://github.com/zakird/crux-top-lists), from
+[Wikidata](https://www.wikidata.org) (CC0) and from
+[awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds) (CC0). Hacker News and
+Lobsters only tell which sites are shared often: nothing of theirs is republished. Changes:
+filtered and classified as described above. Names, feeds and icons belong to their publishers.

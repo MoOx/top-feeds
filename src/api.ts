@@ -1,0 +1,87 @@
+/**
+ * The files of the Top Feeds API, as https://moox.github.io/top-feeds/v1/ serves them.
+ *
+ * Only types, with no import: an app can copy this file, download it from
+ * https://moox.github.io/top-feeds/v1/api.d.ts, or install the repository and import
+ * "top-feeds/api". The JSON Schema in v1/schema.json is generated from it.
+ */
+
+/**
+ * A category's id, the same in every catalog. Ids can be added, never changed: an app should
+ * skip one it does not know.
+ */
+export type CategoryId =
+  | 'news'
+  | 'local'
+  | 'business'
+  | 'marketing'
+  | 'tech'
+  | 'dev'
+  | 'security'
+  | 'design'
+  | 'science'
+  | 'health'
+  | 'sports'
+  | 'gaming'
+  | 'screen'
+  | 'music'
+  | 'culture'
+  | 'food'
+  | 'travel'
+  | 'style'
+  | 'home'
+  | 'auto'
+  | 'parenting'
+  | 'planet'
+  | 'deals'
+
+/** A publication and its feed. */
+export type Site = {
+  /** The publication's name. */
+  name: string
+  /** Its home page. */
+  site: string
+  /** Its RSS or Atom feed, which published in the 30 days before the catalog was built. */
+  feed: string
+  /**
+   * The icon it gives phones' home screens, else the largest one it declares, else
+   * "/favicon.ico", checked to answer an image. Size and format vary: draw it in a fixed square.
+   */
+  icon?: string
+  /** Two-letter code of its language: only in a catalog without a language of its own. */
+  language?: string
+}
+
+export type Category = {
+  id: CategoryId
+  /** Its name in the catalog's language. */
+  name: string
+  /** At least 5 and at most 50 sites, best first. */
+  sites: Site[]
+}
+
+/** v1/<id>.json: the sites of a language, or of the whole world for "global". */
+export type Catalog = {
+  /** "fr", "en", "zh-Hans", or "global". */
+  id: string
+  /** The language every site publishes in, or null for "global". */
+  language: string | null
+  /** The month of the data it was built from, as "202611". */
+  month: string
+  /** In the order to show them. A category with too few sites is left out. */
+  categories: Category[]
+}
+
+/** One catalog as v1/index.json lists it. */
+export type CatalogSummary = {
+  id: string
+  language: string | null
+  month: string
+  /** How many sites it lists, all categories together. */
+  sites: number
+}
+
+/** v1/index.json: the catalogs there are. */
+export type CatalogIndex = {
+  catalogs: CatalogSummary[]
+}

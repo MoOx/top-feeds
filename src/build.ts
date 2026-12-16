@@ -3,31 +3,21 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { gzipSync } from 'node:zlib'
 
+import type { Catalog, CatalogIndex } from './api.ts'
 import { API_DIR, CACHE_DIR, forEachLimit, JsonLines, REPORT_DIR } from './cache.ts'
-import {
-  type Check,
-  check,
-  CHECK_VERSION,
-  classify,
-  PROMPT_VERSION,
-  type Verdict,
-  vet,
-  VET_VERSION,
-  type Vetting,
-} from './classify.ts'
-import {
-  ACTIVE_DAYS,
-  CATEGORIES,
-  type CatalogList,
-  DEFAULT_MODEL,
-  DEFAULT_TOP,
-  LISTS,
-  ODDS_CATEGORIES,
-  OTHER,
-} from './config.ts'
-import { type Candidate, candidates, previousMonth } from './crux.ts'
+import { check, CHECK_VERSION, classify, kind, KIND_VERSION, PROMPT_VERSION, vet, VET_VERSION } from './classify.ts'
+import type { Check, Verdict } from './classify.ts'
+import { ACTIVE_DAYS, CATEGORIES, DEFAULT_MODEL, DEFAULT_TOP, LISTS, ODDS_CATEGORIES, OTHER } from './config.ts'
+import type { CatalogList } from './config.ts'
+import { candidates, previousMonth } from './crux.ts'
+import type { Candidate } from './crux.ts'
+import { findIcon } from './icon.ts'
 import { overrideFor } from './overrides.ts'
-import { isActive, type Probe, probe, screen, type Screening, weeklyItems } from './probe.ts'
+import { isActive, newsSitemap, probe, screen, weeklyItems } from './probe.ts'
+import type { Probe } from './probe.ts'
+import { knownSites } from './sources.ts'
+import type { Known } from './sources.ts'
+import { parse } from './validate.ts'
 
 /**
  * Builds the catalog of sites to follow, one file per list (a language, or the international
@@ -47,17 +37,32 @@ const { values, positionals } = parseArgs({
     month: { type: 'string' },
     limit: { type: 'string' },
     'read-only': { type: 'boolean' },
+    'no-crux': { type: 'boolean' },
   },
 })
 
 const top = Number(values.top ?? DEFAULT_TOP)
 const model = values.model ?? DEFAULT_MODEL
+// Telling a publication from a shop or an organization needs the larger model: with qwen3:14b, 45 of 190 wrong sites pass instead of 103.
+const KIND_MODEL = 'qwen3:14b'
+// A category with fewer sites says more about what was missed than about its subject: it is left out.
+const MIN_SHOWN = 5
 const limit = values.limit ? Number(values.limit) : Infinity
 const lists = (positionals.length > 0 ? positionals : Object.keys(LISTS)).map((id) => {
   const list = LISTS[id]
   if (!list) throw new Error(`No list "${id}". Lists: ${Object.keys(LISTS).join(', ')}`)
   return list
 })
+
+/** A site to look at: from the visits Chrome counts, from the other sources, or both. */
+type Site = Candidate & { known?: Known }
+
+/**
+ * Sites only the open data knows are many, most of them small or gone: those few Wikipedias
+ * write about are left out, as are, among those it does not call publications, those even
+ * fewer do.
+ */
+const MIN_LINKS = { publication: 2, other: 5 }
 
 type Entry = {
   name: string
@@ -70,6 +75,10 @@ type Entry = {
   presence: number
   weekly: number
   titles: string[]
+  links: number
+  shared: number
+  /** Where it was found: "crux", then the other sources. */
+  from: string[]
   /** What the second look said of its category: null when it was not asked. */
   check: boolean | null
 }
@@ -79,32 +88,45 @@ type Found = { funnel: Funnel; ranked: Entry[]; rejected: Entry[] }
 type Funnel = Record<string, number>
 
 async function main(): Promise<void> {
-  const month = values.month ?? (await availableMonth(lists[0]))
+  const [first] = lists
+  if (!first) throw new Error('No catalog to build')
+  const month = values.month ?? (await availableMonth(first))
   const dir = join(CACHE_DIR, month)
-  const screenings = new JsonLines<Screening>(join(dir, 'screen.jsonl'), (s) => s.host)
-  const probes = new JsonLines<Probe>(join(dir, 'probe.jsonl'), (p) => p.host)
+  const screenings = new JsonLines('Screening', join(dir, 'screen.jsonl'), (s) => s.host)
+  const probes = new JsonLines('Probe', join(dir, 'probe.jsonl'), (p) => p.host)
   const known = earlierProbes(month)
   // A site's nature does not change with the month: the model's answers are kept for good.
-  const verdicts = new JsonLines<Verdict>(join(CACHE_DIR, 'classify.jsonl'), (v) =>
+  const verdicts = new JsonLines('Verdict', join(CACHE_DIR, 'classify.jsonl'), (v) =>
     verdictKey(v.host, v.model, v.prompt, v.feedUrl),
   )
-  const checks = new JsonLines<Check>(join(CACHE_DIR, 'check.jsonl'), (c) =>
+  const checks = new JsonLines('Check', join(CACHE_DIR, 'check.jsonl'), (c) =>
     checkKey(c.host, c.model, c.prompt, c.feedUrl, c.category),
   )
 
-  const vettings = new JsonLines<Vetting>(join(CACHE_DIR, 'vet.jsonl'), (v) =>
+  const vettings = new JsonLines('Vetting', join(CACHE_DIR, 'vet.jsonl'), (v) =>
     verdictKey(v.host, v.model, v.prompt, v.feedUrl),
   )
 
+  const signals = new JsonLines('Signal', join(dir, 'signals.jsonl'), (s) => s.host)
+  // An icon found is kept for good, a missing one is looked for again the next month.
+  const icons = new JsonLines('Icon', join(CACHE_DIR, 'icon.jsonl'), (i) => i.host)
+  const kinds = new JsonLines('Kind', join(CACHE_DIR, 'kind.jsonl'), (k) =>
+    verdictKey(k.host, k.model, k.prompt, k.feedUrl),
+  )
+
   for (const list of lists) {
-    const sites = (await candidates(list, month)).slice(0, limit)
-    console.error(`${list.id}: ${sites.length} sites from CrUX ${month}`)
+    const sites = await sitesOf(list, month)
+    console.error(
+      `${list.id}: ${sites.length} sites, ${sites.filter((site) => site.known).length} known to other sources`,
+    )
 
     await forEachLimit(
       sites.filter((site) => !screenings.get(site.host)),
       64,
       `${list.id} screen`,
-      async (site) => screenings.add(await screen(site.host)),
+      async (site) => {
+        screenings.add(await screen(site.host))
+      },
     )
     const reachable = sites.filter(
       (site) => screenings.get(site.host)?.verdict !== 'blocked' && !overrideFor(site.host).exclude,
@@ -112,33 +134,65 @@ async function main(): Promise<void> {
     await forEachLimit(
       reachable.filter((site) => {
         const read = probes.get(site.host)
-        const { feed } = overrideFor(site.host)
+        const feed = givenFeed(site, read)
         return !read || (feed !== undefined && read.feed?.url !== feed)
       }),
       48,
       `${list.id} read`,
-      async (site) =>
-        probes.add(await probe(site.host, site.origin, month, known.get(site.host), overrideFor(site.host).feed)),
+      async (site) => {
+        probes.add(
+          await probe(site.host, site.origin, month, known.get(site.host), givenFeed(site, probes.get(site.host))),
+        )
+      },
     )
     if (values['read-only']) continue
     const active = reachable.filter((site) => isActive(probes.get(site.host)))
     await forEachLimit(
       active.filter((site) => {
         const feed = probes.get(site.host)?.feed
-        return feed && !verdicts.get(verdictKey(site.host, model, PROMPT_VERSION, feed.url))
+        return feed && !verdictOf(verdicts, site.host, feed.url)
       }),
       2,
       `${list.id} classify`,
       async (site) => {
         try {
-          verdicts.add(await classify(probes.get(site.host)!, model))
+          verdicts.add(await classify(readOf(probes, site.host), model))
         } catch (error) {
           console.error(`${site.host}: ${error instanceof Error ? error.message : String(error)}`)
         }
       },
     )
 
-    const found = collect(list, sites, screenings, probes, verdicts)
+    // Sites no source vouches for: a sitemap for news says they are publications, else the model is asked.
+    const unvouched = active.filter((site) => !site.known?.publication && !overrideFor(site.host).category)
+    await forEachLimit(
+      unvouched.filter((site) => !signals.get(site.host)),
+      32,
+      `${list.id} news sitemap`,
+      async (site) => {
+        signals.add(await newsSitemap(site.host, originOf(probes.get(site.host), site)))
+      },
+    )
+    await forEachLimit(
+      unvouched.filter((site) => {
+        const feed = probes.get(site.host)?.feed
+        if (!feed || signals.get(site.host)?.newsSitemap) return false
+        const verdict = verdictOf(verdicts, site.host, feed.url)
+        if (!verdict?.editorial || (list.language && verdict.language !== list.language)) return false
+        return !kinds.get(verdictKey(site.host, KIND_MODEL, KIND_VERSION, feed.url))
+      }),
+      2,
+      `${list.id} kind`,
+      async (site) => {
+        try {
+          kinds.add(await kind(readOf(probes, site.host), KIND_MODEL))
+        } catch (error) {
+          console.error(`${site.host}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      },
+    )
+
+    const found = collect(list, sites, screenings, probes, verdicts, signals, kinds)
     // The first sites of each category get a second look, until enough of them are confirmed.
     for (const category of CATEGORIES) {
       const inCategory = found.ranked.filter((entry) => entry.category === category.id)
@@ -148,14 +202,12 @@ async function main(): Promise<void> {
         const batch = inCategory.slice(next, next + top - confirmed)
         next += batch.length
         await forEachLimit(
-          batch.filter(
-            (entry) => !entry.check && !checks.get(checkKey(entry.host, model, CHECK_VERSION, entry.feed, category.id)),
-          ),
+          batch.filter((entry) => !entry.check && !checkOf(checks, entry.host, entry.feed, category.id)),
           2,
           `${list.id} check ${category.id}`,
           async (entry) => {
             try {
-              checks.add(await check(probes.get(entry.host)!, category.id, model))
+              checks.add(await check(readOf(probes, entry.host), category.id, model))
             } catch (error) {
               console.error(`${entry.host}: ${error instanceof Error ? error.message : String(error)}`)
             }
@@ -164,7 +216,7 @@ async function main(): Promise<void> {
         confirmed += batch.filter((entry) => entry.check).length
         const fitting = batch.filter((entry) => {
           if (entry.check) return false
-          const checked = checks.get(checkKey(entry.host, model, CHECK_VERSION, entry.feed, category.id))
+          const checked = checkOf(checks, entry.host, entry.feed, category.id)
           entry.check = checked ? checked.fits : null
           return entry.check
         })
@@ -174,7 +226,7 @@ async function main(): Promise<void> {
           `${list.id} vet ${category.id}`,
           async (entry) => {
             try {
-              vettings.add(await vet(probes.get(entry.host)!, model))
+              vettings.add(await vet(readOf(probes, entry.host), model))
             } catch (error) {
               console.error(`${entry.host}: ${error instanceof Error ? error.message : String(error)}`)
             }
@@ -189,7 +241,52 @@ async function main(): Promise<void> {
         }
       }
     }
-    write(list, month, found)
+    const showing = CATEGORIES.flatMap((category) => shown(found.ranked, category.id))
+    await forEachLimit(
+      showing.filter((entry) => {
+        const looked = icons.get(entry.host)
+        return !looked || (looked.icon === null && looked.month !== month)
+      }),
+      16,
+      `${list.id} icon`,
+      async (entry) => {
+        icons.add(await findIcon(entry.host, entry.site, month))
+      },
+    )
+    write(list, month, found, icons)
+  }
+}
+
+/** The sites of a list: the most visited, and those the other sources know in its language. */
+async function sitesOf(list: CatalogList, month: string): Promise<Site[]> {
+  const crux: Site[] = values['no-crux'] ? [] : await candidates(list, month)
+  const byHost = new Map(crux.map((site) => [site.host, site]))
+  const sources = await knownSites(list, month)
+  for (const known of sources.values()) {
+    const site = byHost.get(known.host)
+    if (site) {
+      site.known = known
+      continue
+    }
+    const vouched = known.from.some((from) => !from.startsWith('wikidata:'))
+    if (!vouched && known.links < (known.publication ? MIN_LINKS.publication : MIN_LINKS.other)) continue
+    byHost.set(known.host, { host: known.host, origin: known.origin, rank: Infinity, presence: 0, known })
+  }
+  return [...byHost.values()].slice(0, limit)
+}
+
+/** The feed to read when the page points at none: the one given by hand, else by a source. */
+function givenFeed(site: Site, read: Probe | undefined): string | undefined {
+  const { feed } = overrideFor(site.host)
+  if (feed) return feed
+  return read?.feed ? undefined : site.known?.feed
+}
+
+function originOf(read: Probe | undefined, site: Site): string {
+  try {
+    return new URL(read?.url ?? site.origin).origin
+  } catch {
+    return site.origin
   }
 }
 
@@ -197,21 +294,51 @@ async function main(): Promise<void> {
 function earlierProbes(month: string): Map<string, Probe> {
   const known = new Map<string, Probe>()
   const months = existsSync(CACHE_DIR)
-    ? readdirSync(CACHE_DIR).filter((name) => /^\d{6}$/.test(name) && name < month)
+    ? readdirSync(CACHE_DIR).filter((name) => /^\d{6}$/u.test(name) && name < month)
     : []
-  for (const earlier of months.sort()) {
-    const { records } = new JsonLines<Probe>(join(CACHE_DIR, earlier, 'probe.jsonl'), (p) => p.host)
+  for (const earlier of months.toSorted()) {
+    const { records } = new JsonLines('Probe', join(CACHE_DIR, earlier, 'probe.jsonl'), (p) => p.host)
     for (const [host, record] of records) known.set(host, { ...record, pageMonth: record.pageMonth ?? earlier })
   }
   return known
 }
 
-function verdictKey(host: string, model: string, prompt: string | undefined, feedUrl: string): string {
-  return `${host} ${model} ${prompt ?? ''} ${feedUrl}`
+/**
+ * Answers to earlier wordings of the instructions, still taken: asking thousands of sites again
+ * for each change of the categories takes hours. Their categories, as they are called now.
+ */
+const EARLIER_PROMPTS: Record<string, Record<string, string>> = {}
+
+function verdictOf(verdicts: JsonLines<'Verdict'>, host: string, feedUrl: string): Verdict | undefined {
+  const current = verdicts.get(verdictKey(host, model, PROMPT_VERSION, feedUrl))
+  if (current) return current
+  for (const [prompt, renamed] of Object.entries(EARLIER_PROMPTS)) {
+    const earlier = verdicts.get(verdictKey(host, model, prompt, feedUrl))
+    if (earlier) return { ...earlier, category: renamed[earlier.category] ?? earlier.category }
+  }
+  return undefined
 }
 
-function checkKey(host: string, model: string, prompt: string, feedUrl: string, category: string): string {
-  return `${host} ${model} ${prompt} ${feedUrl} ${category}`
+function verdictKey(host: string, asked: string, prompt: string | undefined, feedUrl: string): string {
+  return `${host} ${asked} ${prompt ?? ''} ${feedUrl}`
+}
+
+/** Second looks given under earlier categories, for the categories whose description has not changed since. */
+const EARLIER_CHECKS: Record<string, string[]> = {}
+
+function checkOf(checks: JsonLines<'Check'>, host: string, feed: string, category: string): Check | undefined {
+  const current = checks.get(checkKey(host, model, CHECK_VERSION, feed, category))
+  if (current) return current
+  for (const [prompt, changed] of Object.entries(EARLIER_CHECKS)) {
+    if (changed.includes(category)) continue
+    const earlier = checks.get(checkKey(host, model, prompt, feed, category))
+    if (earlier) return earlier
+  }
+  return undefined
+}
+
+function checkKey(host: string, asked: string, prompt: string, feedUrl: string, category: string): string {
+  return `${host} ${asked} ${prompt} ${feedUrl} ${category}`
 }
 
 /** The month asked for, or the latest one published: a month's lists come out in the next. */
@@ -229,10 +356,12 @@ async function availableMonth(list: CatalogList): Promise<string> {
 /** The publications of a list, most visited first, with what each step kept. */
 function collect(
   list: CatalogList,
-  sites: Candidate[],
-  screenings: JsonLines<Screening>,
-  probes: JsonLines<Probe>,
-  verdicts: JsonLines<Verdict>,
+  sites: Site[],
+  screenings: JsonLines<'Screening'>,
+  probes: JsonLines<'Probe'>,
+  verdicts: JsonLines<'Verdict'>,
+  signals: JsonLines<'Signal'>,
+  kinds: JsonLines<'Kind'>,
 ): Found {
   const funnel: Funnel = {}
   const count = (step: string): void => {
@@ -251,43 +380,65 @@ function collect(
     count('with a feed')
     if (!isActive(read)) continue
     count(`active (${ACTIVE_DAYS} days)`)
-    const verdict = verdicts.get(verdictKey(site.host, model, PROMPT_VERSION, read.feed.url))
+    const verdict = verdictOf(verdicts, site.host, read.feed.url)
     const override = overrideFor(site.host, read.url)
     if (!verdict || override.exclude) continue
     count('classified')
     if (verdict.adult) continue
     count('not adult (model)')
+    if (hostsAnotherFeed(site, read)) continue
+    count('its own feed')
     const entry: Entry = {
       name: override.name ?? verdict.name,
       host: site.host,
       site: read.url ?? site.origin,
       feed: read.feed.url,
       language: verdict.language,
-      category: override.category ?? verdict.category,
+      category: override.category ?? site.known?.category ?? verdict.category,
       rank: site.rank,
       presence: site.presence,
+      links: site.known?.links ?? 0,
+      shared: site.known?.shared ?? 0,
+      from: [...(Number.isFinite(site.rank) ? [`crux:${site.rank}`] : []), ...(site.known?.from ?? [])],
       weekly: weeklyItems(read.feed),
       titles: read.feed.items.slice(0, 3).map((item) => item.title),
+      // A list's subject is checked like the model's: some lists file a site under the wrong one.
       check: override.category ? true : null,
     }
     if (list.language && verdict.language !== list.language) continue
     count(list.language ? `in ${list.language}` : 'any language')
-    if (!verdict.editorial && !override.category) {
-      rejected.push(entry)
-      continue
+    // A publication by a source's word, a sitemap for news, or the model's, asked twice.
+    const vouched =
+      site.known?.publication === true ||
+      override.category !== undefined ||
+      signals.get(site.host)?.newsSitemap === true
+    if (vouched) count('vouched for (source, news sitemap)')
+    else {
+      const asked = kinds.get(verdictKey(site.host, KIND_MODEL, KIND_VERSION, read.feed.url))
+      if (!verdict.editorial || asked?.kind !== 'publication') {
+        rejected.push(entry)
+        continue
+      }
+      count('publication according to the model')
     }
-    count('editorial')
     entries.push(entry)
     if (entry.category !== OTHER) count('in a category')
   }
 
-  const sorted = [...entries].sort(
-    (a, b) => a.rank - b.rank || b.presence - a.presence || b.weekly - a.weekly || a.host.localeCompare(b.host),
+  const sorted = entries.toSorted((a, b) =>
+    firstDifference(
+      bucket(a.rank) - bucket(b.rank),
+      b.links - a.links,
+      b.shared - a.shared,
+      b.presence - a.presence,
+      b.weekly - a.weekly,
+      a.host.localeCompare(b.host),
+    ),
   )
   // Several addresses can lead to one site, or to one feed: the most visited stands for them.
   const seen = new Set<string>()
   const ranked = sorted.filter(({ site, feed }) => {
-    const keys = [site, feed].map((url) => url.replace(/^https?:\/\/(?:www\.)?|[?#].*$/g, '').replace(/\/+$/, ''))
+    const keys = [site, feed].map((url) => url.replaceAll(/^https?:\/\/(?:www\.)?|[?#].*$/gu, '').replace(/\/+$/u, ''))
     const known = keys.some((key) => seen.has(key))
     for (const key of keys) seen.add(key)
     return !known
@@ -295,12 +446,85 @@ function collect(
   return { funnel, ranked, rejected }
 }
 
+/**
+ * A feed a source gives for a host that only hosts it (a podcast or feed service): nothing in
+ * its title recalls the home page it is shown under.
+ */
+function hostsAnotherFeed(site: Site, read: Probe): boolean {
+  if (!read.feed || read.feed.url !== site.known?.feed || overrideFor(site.host).feed) return false
+  const title = words(read.feed.title)
+  const page = words([read.siteName, read.pageTitle].join(' '))
+  // Nothing to compare: the page could not be read, or the feed has no title.
+  if (title.size === 0 || page.size === 0) return false
+  const host = fold(site.host)
+    .replaceAll(/[^a-z0-9.]/gu, '')
+    .split('.')
+    .filter((part) => part.length >= 3)
+    .join('')
+  return ![...title].some((word) => page.has(word) || host.includes(word))
+}
+
+const COMMON_WORDS = new Set([
+  'the',
+  'and',
+  'news',
+  'blog',
+  'feed',
+  'rss',
+  'www',
+  'com',
+  'latest',
+  'articles',
+  'all',
+  'home',
+  'top',
+  'stories',
+])
+
+function words(text: string | null): Set<string> {
+  return new Set(
+    fold(text ?? '')
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word.length >= 3 && !COMMON_WORDS.has(word)),
+  )
+}
+
+function fold(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replaceAll(/[\u0300-\u036F]/gu, '')
+}
+
+/** What a site's read says, which the steps after it need: its absence is a bug. */
+function readOf(probes: JsonLines<'Probe'>, host: string): Probe {
+  const read = probes.get(host)
+  if (!read) throw new Error(`${host} was not read`)
+  return read
+}
+
+/** The site's icon for the API, when one was found. */
+function iconOf(icons: JsonLines<'Icon'>, host: string): { icon?: string } {
+  const icon = icons.get(host)?.icon
+  return icon === null || icon === undefined ? {} : { icon }
+}
+
+/** For sorting by several keys: the first one on which two items differ. */
+function firstDifference(...differences: number[]): number {
+  return differences.find((difference) => difference !== 0) ?? 0
+}
+
+/** Chrome's rank, a site it does not rank last: Infinity - Infinity would not sort. */
+function bucket(rank: number): number {
+  return Number.isFinite(rank) ? rank : Number.MAX_SAFE_INTEGER
+}
+
 /** Sites shown in a category: the first ones its second look confirmed. */
 function shown(ranked: Entry[], category: string): Entry[] {
   return ranked.filter((entry) => entry.category === category && entry.check === true).slice(0, top)
 }
 
-function write(list: CatalogList, month: string, { funnel, ranked, rejected }: Found): void {
+function write(list: CatalogList, month: string, { funnel, ranked, rejected }: Found, icons: JsonLines<'Icon'>): void {
   funnel['checked in their category'] = ranked.filter((entry) => entry.check !== null).length
   funnel['confirmed in their category'] = ranked.filter((entry) => entry.check === true).length
   const categories = CATEGORIES.map((category) => ({
@@ -310,10 +534,13 @@ function write(list: CatalogList, month: string, { funnel, ranked, rejected }: F
       name: entry.name,
       site: entry.site,
       feed: entry.feed,
+      ...iconOf(icons, entry.host),
       ...(list.language ? {} : { language: entry.language }),
     })),
-  })).filter((category) => category.sites.length > 0)
-  const json = JSON.stringify({ id: list.id, language: list.language && list.id, month, categories })
+  })).filter((category) => category.sites.length >= MIN_SHOWN)
+  const catalog: Catalog = { id: list.id, language: list.language === null ? null : list.id, month, categories }
+  // What others read is held to its published schema.
+  const json = JSON.stringify(parse('Catalog', catalog))
 
   mkdirSync(API_DIR, { recursive: true })
   mkdirSync(REPORT_DIR, { recursive: true })
@@ -328,14 +555,19 @@ function writeIndex(): void {
   const catalogs = Object.keys(LISTS)
     .filter((id) => existsSync(join(API_DIR, `${id}.json`)))
     .map((id) => {
-      const { language, month, categories } = JSON.parse(readFileSync(join(API_DIR, `${id}.json`), 'utf8')) as {
-        language: string | null
-        month: string
-        categories: { sites: unknown[] }[]
-      }
+      const { language, month, categories } = parse(
+        'Catalog',
+        JSON.parse(readFileSync(join(API_DIR, `${id}.json`), 'utf8')),
+      )
       return { id, language, month, sites: categories.reduce((total, category) => total + category.sites.length, 0) }
     })
-  writeFileSync(join(API_DIR, 'index.json'), JSON.stringify({ catalogs }))
+  const index: CatalogIndex = { catalogs }
+  writeFileSync(join(API_DIR, 'index.json'), JSON.stringify(parse('CatalogIndex', index)))
+}
+
+/** Text fit for a cell of a Markdown table. */
+function cell(text: string): string {
+  return text.replaceAll('|', '/').replaceAll(/\s+/gu, ' ').slice(0, 90)
 }
 
 function kb(bytes: number): string {
@@ -350,15 +582,17 @@ function report(
   ranked: Entry[],
   rejected: Entry[],
 ): string {
-  const cell = (text: string): string => text.replace(/\|/g, '/').replace(/\s+/g, ' ').slice(0, 90)
   const rows = (entries: Entry[], language: boolean): string[] => [
-    `| # | Site | Rank | ${language ? 'Lang | ' : ''}Latest titles |`,
+    `| # | Site | Found in | ${language ? 'Lang | ' : ''}Latest titles |`,
     `|---|---|---|${language ? '---|' : ''}---|`,
     ...entries.map(
       (entry, i) =>
-        `| ${i + 1} | ${cell(entry.name)} (${entry.host}) | ${entry.rank}${entry.presence > 1 ? ` ×${entry.presence}` : ''} | ${
+        `| ${i + 1} | ${cell(entry.name)} (${entry.host}) | ${entry.from.join(' ')}${entry.links > 0 ? ` wp:${entry.links}` : ''} | ${
           language ? `${entry.language} | ` : ''
-        }${entry.titles.slice(0, 2).map(cell).join('<br>')} |`,
+        }${entry.titles
+          .slice(0, 2)
+          .map((title) => cell(title))
+          .join('<br>')} |`,
     ),
   ]
   const lines = [
@@ -398,13 +632,19 @@ function report(
     '|---|---|---|---|',
     ...refused.map(
       (entry) =>
-        `| ${cell(entry.name)} (${entry.host}) | ${entry.category} | ${entry.rank} | ${entry.titles.slice(0, 2).map(cell).join('<br>')} |`,
+        `| ${cell(entry.name)} (${entry.host}) | ${entry.category} | ${entry.from.join(' ')} | ${entry.titles
+          .slice(0, 2)
+          .map((title) => cell(title))
+          .join('<br>')} |`,
     ),
     '',
   )
   const others = ranked.filter((entry) => entry.category === OTHER)
-  lines.push(`## No category (${others.length}, first 20)`, '', ...rows(others.slice(0, 20), !list.language), '')
   lines.push(
+    `## No category (${others.length}, first 20)`,
+    '',
+    ...rows(others.slice(0, 20), !list.language),
+    '',
     `## Not editorial according to the model (${rejected.length}, first 30)`,
     '',
     ...rows(rejected.slice(0, 30), !list.language),
@@ -416,15 +656,15 @@ function report(
 // Node's fetch can lose an HTTP/2 connection without handing the error to the request: the
 // request still ends through its timeout, so one bad server must not stop thousands of reads.
 process.on('uncaughtException', (error: Error & { code?: string }) => {
-  if (!/^(?:UND_ERR|ERR_HTTP2|ECONNRESET|EPIPE|ETIMEDOUT)/.test(error.code ?? '')) throw error
+  if (!/^(?:UND_ERR|ERR_HTTP2|ECONNRESET|EPIPE|ETIMEDOUT)/u.test(error.code ?? '')) throw error
   console.error(`network: ${error.message}`)
 })
 
 // Idle connections can keep Node waiting after the work is done.
-main().then(
-  () => process.exit(0),
-  (error: unknown) => {
-    console.error(error)
-    process.exit(1)
-  },
-)
+try {
+  await main()
+  process.exit(0)
+} catch (error) {
+  console.error(error)
+  process.exit(1)
+}

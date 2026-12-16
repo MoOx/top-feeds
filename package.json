@@ -1,19 +1,42 @@
 {
   "name": "top-feeds",
   "private": true,
-  "type": "module",
+  "description": "Sites worth following by RSS or Atom, by language and category. Free static API.",
+  "homepage": "https://moox.github.io/top-feeds/",
   "license": "MIT",
-  "engines": { "node": ">=24" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MoOx/top-feeds.git"
+  },
+  "type": "module",
+  "exports": {
+    "./api": {
+      "types": "./docs/v1/api.d.ts"
+    },
+    "./schema.json": "./docs/v1/schema.json"
+  },
   "scripts": {
     "build": "node src/build.ts",
-    "typecheck": "tsc"
+    "schema": "node scripts/schema.ts",
+    "typecheck": "tsc",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "format": "oxfmt",
+    "check": "npm run schema && git diff --exit-code src/schemas.generated.json docs/v1/schema.json docs/v1/api.d.ts && tsc && oxlint --type-aware --deny-warnings && oxfmt --check"
   },
   "dependencies": {
+    "ajv": "8.20.0",
     "fast-xml-parser": "5.12.1",
     "linkedom": "0.18.15"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "typescript": "~6.0.3"
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "ts-json-schema-generator": "2.10.0",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

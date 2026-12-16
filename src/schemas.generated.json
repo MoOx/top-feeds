@@ -1,0 +1,681 @@
+{
+  "Catalog": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "\"fr\", \"en\", \"zh-Hans\", or \"global\"."
+      },
+      "language": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The language every site publishes in, or null for \"global\"."
+      },
+      "month": {
+        "type": "string",
+        "description": "The month of the data it was built from, as \"202611\"."
+      },
+      "categories": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": [
+                "news",
+                "local",
+                "business",
+                "marketing",
+                "tech",
+                "dev",
+                "security",
+                "design",
+                "science",
+                "health",
+                "sports",
+                "gaming",
+                "screen",
+                "music",
+                "culture",
+                "food",
+                "travel",
+                "style",
+                "home",
+                "auto",
+                "parenting",
+                "planet",
+                "deals"
+              ],
+              "description": "A category's id, the same in every catalog. Ids can be added, never changed: an app should skip one it does not know."
+            },
+            "name": {
+              "type": "string",
+              "description": "Its name in the catalog's language."
+            },
+            "sites": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The publication's name."
+                  },
+                  "site": {
+                    "type": "string",
+                    "description": "Its home page."
+                  },
+                  "feed": {
+                    "type": "string",
+                    "description": "Its RSS or Atom feed, which published in the 30 days before the catalog was built."
+                  },
+                  "icon": {
+                    "type": "string",
+                    "description": "The icon it gives phones' home screens, else the largest one it declares, else \"/favicon.ico\", checked to answer an image. Size and format vary: draw it in a fixed square."
+                  },
+                  "language": {
+                    "type": "string",
+                    "description": "Two-letter code of its language: only in a catalog without a language of its own."
+                  }
+                },
+                "required": [
+                  "name",
+                  "site",
+                  "feed"
+                ],
+                "description": "A publication and its feed."
+              },
+              "description": "At least 5 and at most 50 sites, best first."
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "sites"
+          ]
+        },
+        "description": "In the order to show them. A category with too few sites is left out."
+      }
+    },
+    "required": [
+      "id",
+      "language",
+      "month",
+      "categories"
+    ],
+    "description": "v1/<id>.json: the sites of a language, or of the whole world for \"global\"."
+  },
+  "CatalogIndex": {
+    "type": "object",
+    "properties": {
+      "catalogs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "language": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "month": {
+              "type": "string"
+            },
+            "sites": {
+              "type": "number",
+              "description": "How many sites it lists, all categories together."
+            }
+          },
+          "required": [
+            "id",
+            "language",
+            "month",
+            "sites"
+          ],
+          "description": "One catalog as v1/index.json lists it."
+        }
+      }
+    },
+    "required": [
+      "catalogs"
+    ],
+    "description": "v1/index.json: the catalogs there are."
+  },
+  "Check": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "feedUrl": {
+        "type": "string"
+      },
+      "category": {
+        "type": "string"
+      },
+      "fits": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "host",
+      "model",
+      "prompt",
+      "feedUrl",
+      "category",
+      "fits"
+    ],
+    "description": "A second look at a site the catalog is about to show in a category: choosing among twenty categories, a small model puts some sites where they do not belong (motor racing among video games, a trading platform among deals), while asking whether one subject is the site's own catches most of them."
+  },
+  "CheckAnswer": {
+    "type": "object",
+    "properties": {
+      "fits": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "fits"
+    ]
+  },
+  "HnSearch": {
+    "type": "object",
+    "properties": {
+      "hits": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "hits"
+    ],
+    "description": "What Hacker News's search answers, of what is read."
+  },
+  "Icon": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "month": {
+        "type": "string"
+      },
+      "icon": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "host",
+      "month",
+      "icon"
+    ],
+    "description": "A site's icon, for apps that show one next to its name: the icon it gives the home screen of a phone, else the largest one it declares, else the usual addresses. Each is checked to answer an image before it is kept."
+  },
+  "Kind": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "feedUrl": {
+        "type": "string"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "publication",
+          "organization",
+          "shop",
+          "service",
+          "community"
+        ]
+      }
+    },
+    "required": [
+      "host",
+      "model",
+      "prompt",
+      "feedUrl",
+      "kind"
+    ],
+    "description": "What a site is, asked of sites no source vouches for: a newspaper and a hospital both have a feed of news, and only one is a publication. Asked on its own, as the question of whether a site is editorial, among others, lets most organizations through."
+  },
+  "KindAnswer": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "enum": [
+          "publication",
+          "organization",
+          "shop",
+          "service",
+          "community"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ]
+  },
+  "OllamaReply": {
+    "type": "object",
+    "properties": {
+      "message": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "description": "What Ollama's chat answers, of what is read."
+  },
+  "Overrides": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "object",
+      "properties": {
+        "exclude": {
+          "type": "boolean",
+          "const": true,
+          "description": "Never listed."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "news",
+            "local",
+            "business",
+            "marketing",
+            "tech",
+            "dev",
+            "security",
+            "design",
+            "science",
+            "health",
+            "sports",
+            "gaming",
+            "screen",
+            "music",
+            "culture",
+            "food",
+            "travel",
+            "style",
+            "home",
+            "auto",
+            "parenting",
+            "planet",
+            "deals"
+          ],
+          "description": "Listed in this category, whatever the model says."
+        },
+        "name": {
+          "type": "string"
+        },
+        "feed": {
+          "type": "string",
+          "description": "The feed to follow, when the one found is wrong or none is."
+        }
+      },
+      "description": "Corrections made by hand in overrides.json, by host without \"www.\". They win over the model and last from one month to the next."
+    }
+  },
+  "Probe": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "pageMonth": {
+        "type": "string",
+        "description": "The month its home page was last read, as \"202611\". Its feed may have been read since."
+      },
+      "url": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The home page after redirects, or null when it could not be read."
+      },
+      "error": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "pageLanguage": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The language the page declares on its html element."
+      },
+      "siteName": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "og:site_name, then the page's title."
+      },
+      "pageTitle": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "feed": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "language": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "itemCount": {
+                "type": "number"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "at"
+                  ]
+                },
+                "description": "The most recent items, newest first: what the classifier reads."
+              }
+            },
+            "required": [
+              "url",
+              "title",
+              "language",
+              "itemCount",
+              "items"
+            ],
+            "description": "What a site is: its home page, then the feed it declares or keeps at a usual address."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "host",
+      "url",
+      "error",
+      "pageLanguage",
+      "siteName",
+      "pageTitle",
+      "description",
+      "feed"
+    ]
+  },
+  "Screening": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "verdict": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "blocked",
+          "unresolved",
+          "unknown"
+        ]
+      }
+    },
+    "required": [
+      "host",
+      "verdict"
+    ]
+  },
+  "Signal": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "newsSitemap": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "host",
+      "newsSitemap"
+    ],
+    "description": "Whether a site declares a sitemap for news in its robots.txt: the list of its latest articles that it gives search engines for news. Only publications keep one, so it says a site is one without asking the model. The file is named after what it is for, on every site that has one."
+  },
+  "Verdict": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "prompt": {
+        "type": "string",
+        "description": "Which wording of the instructions it was given: new instructions read the sites again."
+      },
+      "feedUrl": {
+        "type": "string",
+        "description": "The feed the verdict was given on: a site that changes feed is read again."
+      },
+      "name": {
+        "type": "string",
+        "description": "The site's name as readers know it."
+      },
+      "language": {
+        "type": "string",
+        "description": "Two-letter code of the language its titles are in."
+      },
+      "editorial": {
+        "type": "boolean",
+        "description": "A publication (news, magazine, blog, channel), not a shop, a brand or a service."
+      },
+      "adult": {
+        "type": "boolean",
+        "description": "Sexual or pornographic content: never offered, not even by name."
+      },
+      "category": {
+        "type": "string",
+        "description": "A category id, or one an earlier wording of the instructions had."
+      }
+    },
+    "required": [
+      "host",
+      "model",
+      "prompt",
+      "feedUrl",
+      "name",
+      "language",
+      "editorial",
+      "adult",
+      "category"
+    ],
+    "description": "A local model, through Ollama, reads what a site publishes and says what it is: its language, whether it is a publication readers follow, and its category. Nothing is sent anywhere else."
+  },
+  "VerdictAnswer": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "language": {
+        "type": "string"
+      },
+      "editorial": {
+        "type": "boolean"
+      },
+      "adult": {
+        "type": "boolean"
+      },
+      "category": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "news",
+              "local",
+              "business",
+              "marketing",
+              "tech",
+              "dev",
+              "security",
+              "design",
+              "science",
+              "health",
+              "sports",
+              "gaming",
+              "screen",
+              "music",
+              "culture",
+              "food",
+              "travel",
+              "style",
+              "home",
+              "auto",
+              "parenting",
+              "planet",
+              "deals"
+            ],
+            "description": "A category's id, the same in every catalog. Ids can be added, never changed: an app should skip one it does not know."
+          },
+          {
+            "type": "string",
+            "const": "other"
+          }
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "language",
+      "editorial",
+      "adult",
+      "category"
+    ],
+    "description": "What the model answers, before what is known of the question is added."
+  },
+  "VetAnswer": {
+    "type": "object",
+    "properties": {
+      "piracy": {
+        "type": "boolean"
+      },
+      "gambling": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "piracy",
+      "gambling"
+    ]
+  },
+  "Vetting": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "feedUrl": {
+        "type": "string"
+      },
+      "piracy": {
+        "type": "boolean"
+      },
+      "gambling": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "host",
+      "model",
+      "prompt",
+      "feedUrl",
+      "piracy",
+      "gambling"
+    ],
+    "description": "A last question before a site is shown: nothing here should point at pirated works or at gambling. Asked on its own, as the model misses it among other questions."
+  }
+}
