@@ -41,8 +41,16 @@ export type Site = {
   name: string
   /** Its home page. */
   site: string
-  /** Its RSS or Atom feed, which published in the 30 days before the catalog was built. */
-  feed: string
+  /**
+   * Its RSS or Atom feed, which published in the 30 days before the catalog was built. A site
+   * has a feed or a sitemap, never both.
+   */
+  feed?: string
+  /**
+   * For a site without a feed: its sitemap for news, in the format search engines read, which
+   * lists every article of its last two days with its title and its date.
+   */
+  sitemap?: string
   /**
    * The icon it gives phones' home screens, else the largest one it declares, else
    * "/favicon.ico", checked to answer an image. Size and format vary: draw it in a fixed square.
@@ -56,7 +64,7 @@ export type Category = {
   id: CategoryId
   /** Its name in the catalog's language. */
   name: string
-  /** At least 5 and at most 50 sites, best first. */
+  /** At most 50 sites, best first. */
   sites: Site[]
 }
 
@@ -68,7 +76,9 @@ export type Catalog = {
   language: string | null
   /** The month of the data it was built from, as "202611". */
   month: string
-  /** In the order to show them. A category with too few sites is left out. */
+  /** When the file was written, as an ISO 8601 date and time in UTC. */
+  updated: string
+  /** In the order to show them. A category without a site is left out. */
   categories: Category[]
 }
 
@@ -77,6 +87,8 @@ export type CatalogSummary = {
   id: string
   language: string | null
   month: string
+  /** When its file was written, as an ISO 8601 date and time in UTC. */
+  updated: string
   /** How many sites it lists, all categories together. */
   sites: number
 }

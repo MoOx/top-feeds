@@ -4,6 +4,7 @@ import { parseHTML } from 'linkedom'
 
 import { ACTIVE_DAYS, RETRY_MONTHS } from './config.ts'
 import { feedLinks, fetchText, parseFeed, usualFeedUrls } from './feed.ts'
+import { declaredNewsSitemaps, readNewsSitemap } from './sitemap.ts'
 
 /**
  * What a site is: its home page, then the feed it declares or keeps at a usual address.
@@ -11,6 +12,8 @@ import { feedLinks, fetchText, parseFeed, usualFeedUrls } from './feed.ts'
 
 export type FeedSample = {
   url: string
+  /** A sitemap for news, read for a site without a feed. Absent for an RSS or Atom feed. */
+  format?: 'sitemap'
   title: string
   language: string | null
   itemCount: number
@@ -32,6 +35,8 @@ export type Probe = {
   pageTitle: string | null
   description: string | null
   feed: FeedSample | null
+  /** Its sitemap for news was looked for, when it had no feed. */
+  sitemapChecked?: boolean
 }
 
 export type Screening = { host: string; verdict: 'ok' | 'blocked' | 'unresolved' | 'unknown' }
@@ -83,6 +88,11 @@ export async function probe(
     if (feed && isActive({ ...known, feed })) return { ...known, feed }
   } else if (known?.pageMonth && monthsBetween(known.pageMonth, month) < RETRY_MONTHS) {
     const unreachable = known.error !== null && !known.error.startsWith('HTTP ')
+    // A site read before sitemaps for news were looked for gets that look once.
+    if (!unreachable && known.sitemapChecked !== true && known.url !== null) {
+      const sitemap = await readNewsSitemap(origin, known.siteName ?? known.pageTitle ?? host, known.pageLanguage)
+      return { ...known, sitemapChecked: true, feed: sitemap }
+    }
     if (!unreachable) return known
   }
   return readSite(host, origin, month)
@@ -131,6 +141,14 @@ async function readSite(host: string, origin: string, month: string): Promise<Pr
       result.feed = feed
       break
     }
+  }
+  if (!result.feed && result.url !== null) {
+    result.feed = await readNewsSitemap(
+      new URL(result.url).origin,
+      result.siteName ?? result.pageTitle ?? host,
+      result.pageLanguage,
+    )
+    result.sitemapChecked = true
   }
   return result
 }
@@ -190,13 +208,6 @@ export function weeklyItems(feed: FeedSample, now = Date.now()): number {
 export type Signal = { host: string; newsSitemap: boolean | null }
 
 export async function newsSitemap(host: string, origin: string): Promise<Signal> {
-  try {
-    const robots = await fetchText(`${origin}/robots.txt`, 'text/plain,*/*;q=0.8')
-    const declared = [...robots.text.matchAll(/^[ \t]*sitemap[ \t]*:[ \t]*(\S+)/gimu)].flatMap(
-      (match) => match[1] ?? [],
-    )
-    return { host, newsSitemap: declared.some((address) => /news/iu.test(address)) }
-  } catch {
-    return { host, newsSitemap: null }
-  }
+  const declared = await declaredNewsSitemaps(origin)
+  return { host, newsSitemap: declared === null ? null : declared.length > 0 }
 }

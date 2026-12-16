@@ -1,6 +1,6 @@
 # Top Feeds
 
-Sites worth following by RSS or Atom, by language and category: publications that several sources
+Sites worth following, by their RSS or Atom feed or their sitemap for news, by language and category: publications that several sources
 vouch for, ordered by how much they are visited.
 
 - **Browse**: https://moox.github.io/top-feeds/
@@ -45,7 +45,7 @@ vouch for, ordered by how much they are visited.
 | `language` | only in `global.json`, where the catalog's `language` is null                                                                                                                    |
 
 Categories hold 50 sites at most, best first: take the first 10 for a short list. A category
-with fewer than 5 sites is left out of a catalog. Category ids are the same in every catalog,
+without a site is left out of a catalog. Category ids are the same in every catalog,
 and `name` is given in the catalog's language: `news`, `local`, `business`, `marketing`,
 `tech`, `dev`, `security`, `design`, `science`, `health`, `sports`, `gaming`, `screen` (films
 and series), `music`, `culture`, `food`, `travel`, `style`, `home`, `auto`, `parenting`, `planet`,
@@ -89,8 +89,9 @@ code: the few corrections made by hand are in `overrides.json`.
      the order.
 2. **Screening**: Cloudflare's family resolver (1.1.1.3) leaves out adult and malware sites.
 3. **Reading**: the home page, and the feed it declares or keeps at a usual address, else the
-   one a source gives. A feed a source gives that only a hosting service serves is left out.
-4. **Activity**: a feed with nothing new for 30 days is left out.
+   one a source gives, else the sitemap for news its robots.txt declares: every article of its
+   last two days with its title and date, the format search engines read for news. A feed a source gives that only a hosting service serves is left out.
+4. **Activity**: a feed or sitemap with nothing new for 30 days is left out.
 5. **Classification**: a local model (`qwen3:8b`, through Ollama) reads the site's names and
    latest titles. It gives the language, the category, and whether it is a publication.
 6. **Publication or not**: a site no source vouches for, and without a sitemap for news, is kept
@@ -98,7 +99,8 @@ code: the few corrections made by hand are in `overrides.json`.
    service, an organization or a forum.
 7. **Second look**: the model is asked again whether the category is the site's main subject
    (a site devoted to one artist, team or game does not fit), then whether the site offers
-   pirated works or gambling.
+   pirated works or gambling. A site a source names as a publication is never left out here:
+   when the second look refuses the source's category, it takes the model's.
 8. **Icon**: read from the home page of each site shown.
 
 A small model makes mistakes: some sites are in the wrong category, missing, or should not

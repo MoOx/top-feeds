@@ -17,6 +17,10 @@
         "type": "string",
         "description": "The month of the data it was built from, as \"202611\"."
       },
+      "updated": {
+        "type": "string",
+        "description": "When the file was written, as an ISO 8601 date and time in UTC."
+      },
       "categories": {
         "type": "array",
         "items": {
@@ -70,7 +74,11 @@
                   },
                   "feed": {
                     "type": "string",
-                    "description": "Its RSS or Atom feed, which published in the 30 days before the catalog was built."
+                    "description": "Its RSS or Atom feed, which published in the 30 days before the catalog was built. A site has a feed or a sitemap, never both."
+                  },
+                  "sitemap": {
+                    "type": "string",
+                    "description": "For a site without a feed: its sitemap for news, in the format search engines read, which lists every article of its last two days with its title and its date."
                   },
                   "icon": {
                     "type": "string",
@@ -83,12 +91,11 @@
                 },
                 "required": [
                   "name",
-                  "site",
-                  "feed"
+                  "site"
                 ],
                 "description": "A publication and its feed."
               },
-              "description": "At least 5 and at most 50 sites, best first."
+              "description": "At most 50 sites, best first."
             }
           },
           "required": [
@@ -97,13 +104,14 @@
             "sites"
           ]
         },
-        "description": "In the order to show them. A category with too few sites is left out."
+        "description": "In the order to show them. A category without a site is left out."
       }
     },
     "required": [
       "id",
       "language",
       "month",
+      "updated",
       "categories"
     ],
     "description": "v1/<id>.json: the sites of a language, or of the whole world for \"global\"."
@@ -128,6 +136,10 @@
             "month": {
               "type": "string"
             },
+            "updated": {
+              "type": "string",
+              "description": "When its file was written, as an ISO 8601 date and time in UTC."
+            },
             "sites": {
               "type": "number",
               "description": "How many sites it lists, all categories together."
@@ -137,6 +149,7 @@
             "id",
             "language",
             "month",
+            "updated",
             "sites"
           ],
           "description": "One catalog as v1/index.json lists it."
@@ -417,6 +430,11 @@
               "url": {
                 "type": "string"
               },
+              "format": {
+                "type": "string",
+                "const": "sitemap",
+                "description": "A sitemap for news, read for a site without a feed. Absent for an RSS or Atom feed."
+              },
               "title": {
                 "type": "string"
               },
@@ -465,6 +483,10 @@
             "type": "null"
           }
         ]
+      },
+      "sitemapChecked": {
+        "type": "boolean",
+        "description": "Its sitemap for news was looked for, when it had no feed."
       }
     },
     "required": [

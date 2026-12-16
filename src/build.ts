@@ -45,8 +45,6 @@ const top = Number(values.top ?? DEFAULT_TOP)
 const model = values.model ?? DEFAULT_MODEL
 // Telling a publication from a shop or an organization needs the larger model: with qwen3:14b, 45 of 190 wrong sites pass instead of 103.
 const KIND_MODEL = 'qwen3:14b'
-// A category with fewer sites says more about what was missed than about its subject: it is left out.
-const MIN_SHOWN = 5
 const limit = values.limit ? Number(values.limit) : Infinity
 const lists = (positionals.length > 0 ? positionals : Object.keys(LISTS)).map((id) => {
   const list = LISTS[id]
@@ -68,7 +66,9 @@ type Entry = {
   name: string
   host: string
   site: string
+  /** Its feed, or its sitemap for news when it has no feed. */
   feed: string
+  sitemap: boolean
   language: string
   category: string
   rank: number
@@ -81,6 +81,13 @@ type Entry = {
   from: string[]
   /** What the second look said of its category: null when it was not asked. */
   check: boolean | null
+  /** The model's category, tried when the second look refuses the one a source gave. */
+  alternatives: string[]
+  /**
+   * A source names it as a publication: the second look only chooses between the source's
+   * category and the model's, and never leaves it out. Adult, pirated and gambling sites still are.
+   */
+  trusted: boolean
 }
 
 type Found = { funnel: Funnel; ranked: Entry[]; rejected: Entry[] }
@@ -135,7 +142,10 @@ async function main(): Promise<void> {
       reachable.filter((site) => {
         const read = probes.get(site.host)
         const feed = givenFeed(site, read)
-        return !read || (feed !== undefined && read.feed?.url !== feed)
+        if (!read) return true
+        // Read before sitemaps for news were looked for: they are, once.
+        if (!read.feed && read.url !== null && read.sitemapChecked !== true) return true
+        return feed !== undefined && read.feed?.url !== feed
       }),
       48,
       `${list.id} read`,
@@ -194,50 +204,63 @@ async function main(): Promise<void> {
 
     const found = collect(list, sites, screenings, probes, verdicts, signals, kinds)
     // The first sites of each category get a second look, until enough of them are confirmed.
-    for (const category of CATEGORIES) {
-      const inCategory = found.ranked.filter((entry) => entry.category === category.id)
-      let next = 0
-      let confirmed = 0
-      while (confirmed < top && next < inCategory.length) {
-        const batch = inCategory.slice(next, next + top - confirmed)
-        next += batch.length
-        await forEachLimit(
-          batch.filter((entry) => !entry.check && !checkOf(checks, entry.host, entry.feed, category.id)),
-          2,
-          `${list.id} check ${category.id}`,
-          async (entry) => {
-            try {
-              checks.add(await check(readOf(probes, entry.host), category.id, model))
-            } catch (error) {
-              console.error(`${entry.host}: ${error instanceof Error ? error.message : String(error)}`)
-            }
-          },
-        )
-        confirmed += batch.filter((entry) => entry.check).length
-        const fitting = batch.filter((entry) => {
-          if (entry.check) return false
-          const checked = checkOf(checks, entry.host, entry.feed, category.id)
-          entry.check = checked ? checked.fits : null
-          return entry.check
-        })
-        await forEachLimit(
-          fitting.filter((entry) => !vettings.get(verdictKey(entry.host, model, VET_VERSION, entry.feed))),
-          2,
-          `${list.id} vet ${category.id}`,
-          async (entry) => {
-            try {
-              vettings.add(await vet(readOf(probes, entry.host), model))
-            } catch (error) {
-              console.error(`${entry.host}: ${error instanceof Error ? error.message : String(error)}`)
-            }
-          },
-        )
-        for (const entry of fitting) {
-          const vetting = vettings.get(verdictKey(entry.host, model, VET_VERSION, entry.feed))
-          entry.check = vetting
-            ? !vetting.piracy && !(vetting.gambling && !ODDS_CATEGORIES.includes(category.id))
-            : null
-          if (entry.check) confirmed += 1
+    // A second pass gives a site the second look refused its source's category the model's.
+    for (const pass of [1, 2]) {
+      if (pass === 2) {
+        for (const entry of found.ranked) {
+          const [next] = entry.alternatives
+          if (next === undefined || checkOf(checks, entry.host, entry.feed, entry.category)?.fits !== false) continue
+          entry.category = next
+          entry.alternatives = entry.alternatives.slice(1)
+          entry.check = null
+        }
+      }
+      for (const category of CATEGORIES) {
+        const inCategory = found.ranked.filter((entry) => entry.category === category.id)
+        let next = 0
+        let confirmed = 0
+        while (confirmed < top && next < inCategory.length) {
+          const batch = inCategory.slice(next, next + top - confirmed)
+          next += batch.length
+          await forEachLimit(
+            batch.filter((entry) => !entry.check && !checkOf(checks, entry.host, entry.feed, category.id)),
+            2,
+            `${list.id} check ${category.id}`,
+            async (entry) => {
+              try {
+                checks.add(await check(readOf(probes, entry.host), category.id, model))
+              } catch (error) {
+                console.error(`${entry.host}: ${error instanceof Error ? error.message : String(error)}`)
+              }
+            },
+          )
+          confirmed += batch.filter((entry) => entry.check).length
+          const fitting = batch.filter((entry) => {
+            if (entry.check) return false
+            const checked = checkOf(checks, entry.host, entry.feed, category.id)
+            // A trusted site is kept in the last category it can be given.
+            entry.check = checked ? checked.fits || (entry.trusted && entry.alternatives.length === 0) : null
+            return entry.check
+          })
+          await forEachLimit(
+            fitting.filter((entry) => !vettings.get(verdictKey(entry.host, model, VET_VERSION, entry.feed))),
+            2,
+            `${list.id} vet ${category.id}`,
+            async (entry) => {
+              try {
+                vettings.add(await vet(readOf(probes, entry.host), model))
+              } catch (error) {
+                console.error(`${entry.host}: ${error instanceof Error ? error.message : String(error)}`)
+              }
+            },
+          )
+          for (const entry of fitting) {
+            const vetting = vettings.get(verdictKey(entry.host, model, VET_VERSION, entry.feed))
+            entry.check = vetting
+              ? !vetting.piracy && !(vetting.gambling && !ODDS_CATEGORIES.includes(category.id))
+              : null
+            if (entry.check) confirmed += 1
+          }
         }
       }
     }
@@ -279,7 +302,8 @@ async function sitesOf(list: CatalogList, month: string): Promise<Site[]> {
 function givenFeed(site: Site, read: Probe | undefined): string | undefined {
   const { feed } = overrideFor(site.host)
   if (feed) return feed
-  return read?.feed ? undefined : site.known?.feed
+  // A feed a source gives is worth more than a sitemap for news.
+  return read?.feed && read.feed.format !== 'sitemap' ? undefined : site.known?.feed
 }
 
 function originOf(read: Probe | undefined, site: Site): string {
@@ -393,8 +417,11 @@ function collect(
       host: site.host,
       site: read.url ?? site.origin,
       feed: read.feed.url,
+      sitemap: read.feed.format === 'sitemap',
       language: verdict.language,
       category: override.category ?? site.known?.category ?? verdict.category,
+      alternatives: override.category || site.known?.category === verdict.category ? [] : [verdict.category],
+      trusted: site.known?.publication === true,
       rank: site.rank,
       presence: site.presence,
       links: site.known?.links ?? 0,
@@ -533,12 +560,18 @@ function write(list: CatalogList, month: string, { funnel, ranked, rejected }: F
     sites: shown(ranked, category.id).map((entry) => ({
       name: entry.name,
       site: entry.site,
-      feed: entry.feed,
+      ...(entry.sitemap ? { sitemap: entry.feed } : { feed: entry.feed }),
       ...iconOf(icons, entry.host),
       ...(list.language ? {} : { language: entry.language }),
     })),
-  })).filter((category) => category.sites.length >= MIN_SHOWN)
-  const catalog: Catalog = { id: list.id, language: list.language === null ? null : list.id, month, categories }
+  })).filter((category) => category.sites.length > 0)
+  const catalog: Catalog = {
+    id: list.id,
+    language: list.language === null ? null : list.id,
+    month,
+    updated: new Date().toISOString(),
+    categories,
+  }
   // What others read is held to its published schema.
   const json = JSON.stringify(parse('Catalog', catalog))
 
@@ -555,11 +588,17 @@ function writeIndex(): void {
   const catalogs = Object.keys(LISTS)
     .filter((id) => existsSync(join(API_DIR, `${id}.json`)))
     .map((id) => {
-      const { language, month, categories } = parse(
+      const { language, month, updated, categories } = parse(
         'Catalog',
         JSON.parse(readFileSync(join(API_DIR, `${id}.json`), 'utf8')),
       )
-      return { id, language, month, sites: categories.reduce((total, category) => total + category.sites.length, 0) }
+      return {
+        id,
+        language,
+        month,
+        updated,
+        sites: categories.reduce((total, category) => total + category.sites.length, 0),
+      }
     })
   const index: CatalogIndex = { catalogs }
   writeFileSync(join(API_DIR, 'index.json'), JSON.stringify(parse('CatalogIndex', index)))
