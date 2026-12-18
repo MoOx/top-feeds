@@ -14,6 +14,7 @@ import {
   PROMPT_VERSION,
   section,
   SECTION_VERSION,
+  setRest,
   vet,
   VET_VERSION,
 } from './classify.ts'
@@ -60,11 +61,14 @@ const { values, positionals } = parseArgs({
     limit: { type: 'string' },
     'read-only': { type: 'boolean' },
     'no-crux': { type: 'boolean' },
+    // Leaves the machine half free: the model rests as long as it worked, one question at a time.
+    gentle: { type: 'boolean' },
   },
 })
 
 const top = Number(values.top ?? DEFAULT_TOP)
 const model = values.model ?? DEFAULT_MODEL
+if (values.gentle === true) setRest(1)
 // Telling a publication from a shop or an organization needs the larger model: with qwen3:14b, 45 of 190 wrong sites pass instead of 103.
 const KIND_MODEL = 'qwen3:14b'
 /** Chrome's rank under which a site counts as large. */

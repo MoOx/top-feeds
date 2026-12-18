@@ -149,7 +149,7 @@ npm run build -- fr      # one catalog
 ```
 
 Options: `--top 50` (sites per category at most, all by default), `--limit 200` (first sites only, for a quick try),
-`--month 202611`, `--model`, `--read-only` (stop before the model), `--no-crux` (other sources only).
+`--month 202611`, `--model`, `--read-only` (stop before the model), `--no-crux` (other sources only), `--gentle` (the model rests as long as it works, one question at a time: half the speed, the machine half free).
 
 Before a commit, `npm run check` regenerates the schemas from the types (`npm run schema`) and
 fails if they changed, then runs TypeScript, [oxlint](https://oxc.rs) with type-aware rules, and

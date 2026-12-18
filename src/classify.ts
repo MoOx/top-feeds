@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { setTimeout } from 'node:timers/promises'
 
 import type { CategoryId } from './api.ts'
 import { CATEGORIES, OTHER } from './config.ts'
@@ -82,9 +83,55 @@ export function describe(site: Probe): string {
   return lines.join('\n')
 }
 
-/** One question to the local model, answered in JSON that follows the schema. */
+/** How long the model rests after each answer, as a share of the time it took: 0 runs it flat out. */
+let rest = 0
+/** The question the model is on: with a rest, questions are asked one at a time. */
+let turn: Promise<void> = Promise.resolve()
+
+/**
+ * Lets the model rest after each answer, for that share of the time the answer took, and asks
+ * one question at a time: 1 keeps the machine half free, at half the speed.
+ */
+export function setRest(share: number): void {
+  rest = share
+}
+
+async function paced<T>(work: () => Promise<T>): Promise<T> {
+  if (rest === 0) return work()
+  const previous = turn
+  const run = (async (): Promise<T> => {
+    await previous
+    const started = Date.now()
+    try {
+      return await work()
+    } finally {
+      await setTimeout((Date.now() - started) * rest)
+    }
+  })()
+  turn = settled(run)
+  return run
+}
+
+/** Waits for a question to be answered or to fail: its caller hears of the failure. */
+async function settled(question: Promise<unknown>): Promise<void> {
+  try {
+    await question
+  } catch {
+    // Told to whoever asked.
+  }
+}
+
 /** Asks the model, held to the shape of the answer by its schema, and checks what comes back. */
 export async function ask<K extends 'VerdictAnswer' | 'CheckAnswer' | 'VetAnswer' | 'KindAnswer' | 'SectionAnswer'>(
+  model: string,
+  system: string,
+  user: string,
+  answer: K,
+): Promise<Shapes[K]> {
+  return paced(async () => askNow(model, system, user, answer))
+}
+
+async function askNow<K extends 'VerdictAnswer' | 'CheckAnswer' | 'VetAnswer' | 'KindAnswer' | 'SectionAnswer'>(
   model: string,
   system: string,
   user: string,
