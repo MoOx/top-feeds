@@ -431,7 +431,7 @@ export const LISTS: Record<string, CatalogList> = {
     ['au', 5000, 5],
   ]),
   fr: languageList('fr', [
-    ['fr', 10_000, 1],
+    ['fr', 50_000, 1],
     ['be', 5000, 5],
     ['ch', 5000, 5],
     ['ca', 5000, 5],
@@ -492,10 +492,13 @@ export const LISTS: Record<string, CatalogList> = {
 export const ODDS_CATEGORIES = ['news', 'local', 'sports']
 
 /** A site is followed for what it publishes: one with nothing new for this long is left out. */
-export const ACTIVE_DAYS = 30
+export const ACTIVE_DAYS = 90
 
-/** How many sites each category holds at most, unless the command asks for another number. */
-export const DEFAULT_TOP = 50
+/**
+ * How many sites each category holds at most, unless the command asks for another number: all
+ * of them, best first. Showing the first ones is the reader's choice.
+ */
+export const DEFAULT_TOP = Infinity
 
 /** A site without a feed has its home page read again after this many months. */
 export const RETRY_MONTHS = 3

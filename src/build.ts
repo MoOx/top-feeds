@@ -3,14 +3,26 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { gzipSync } from 'node:zlib'
 
-import type { Catalog, CatalogIndex } from './api.ts'
+import type { Catalog, CatalogIndex, Section as ApiSection, Site as ApiSite } from './api.ts'
 import { API_DIR, CACHE_DIR, forEachLimit, JsonLines, REPORT_DIR } from './cache.ts'
-import { check, CHECK_VERSION, classify, kind, KIND_VERSION, PROMPT_VERSION, vet, VET_VERSION } from './classify.ts'
-import type { Check, Verdict } from './classify.ts'
+import {
+  check,
+  CHECK_VERSION,
+  classify,
+  kind,
+  KIND_VERSION,
+  PROMPT_VERSION,
+  section,
+  SECTION_VERSION,
+  vet,
+  VET_VERSION,
+} from './classify.ts'
+import type { Check, Section, Verdict } from './classify.ts'
 import { ACTIVE_DAYS, CATEGORIES, DEFAULT_MODEL, DEFAULT_TOP, LISTS, ODDS_CATEGORIES, OTHER } from './config.ts'
 import type { CatalogList } from './config.ts'
 import { candidates, previousMonth } from './crux.ts'
 import type { Candidate } from './crux.ts'
+import { domainOf, findDirectory } from './directory.ts'
 import { findIcon } from './icon.ts'
 import { overrideFor } from './overrides.ts'
 import { isActive, newsSitemap, probe, screen, weeklyItems } from './probe.ts'
@@ -45,6 +57,8 @@ const top = Number(values.top ?? DEFAULT_TOP)
 const model = values.model ?? DEFAULT_MODEL
 // Telling a publication from a shop or an organization needs the larger model: with qwen3:14b, 45 of 190 wrong sites pass instead of 103.
 const KIND_MODEL = 'qwen3:14b'
+/** Chrome's rank under which a site counts as large. */
+const LARGE_RANK = 10_000
 const limit = values.limit ? Number(values.limit) : Infinity
 const lists = (positionals.length > 0 ? positionals : Object.keys(LISTS)).map((id) => {
   const list = LISTS[id]
@@ -117,6 +131,11 @@ async function main(): Promise<void> {
   const signals = new JsonLines('Signal', join(dir, 'signals.jsonl'), (s) => s.host)
   // An icon found is kept for good, a missing one is looked for again the next month.
   const icons = new JsonLines('Icon', join(CACHE_DIR, 'icon.jsonl'), (i) => i.host)
+  // A site's page of feeds is looked for each month, what each feed is about is kept for good.
+  const directories = new JsonLines('Directory', join(dir, 'directory.jsonl'), (d) => d.host)
+  const sections = new JsonLines('Section', join(CACHE_DIR, 'section.jsonl'), (s) =>
+    sectionKey(s.host, s.model, s.prompt, s.feedUrl),
+  )
   const kinds = new JsonLines('Kind', join(CACHE_DIR, 'kind.jsonl'), (k) =>
     verdictKey(k.host, k.model, k.prompt, k.feedUrl),
   )
@@ -265,6 +284,40 @@ async function main(): Promise<void> {
       }
     }
     const showing = CATEGORIES.flatMap((category) => shown(found.ranked, category.id))
+    // Large sites keep a feed per section: they are found on the page that lists them.
+    await forEachLimit(
+      showing.filter((entry) => {
+        const looked = directories.get(entry.host)
+        if (looked?.month !== month) return true
+        // Looked for before menus were: a large site without a page of feeds has its menu tried.
+        return isLarge(entry) && looked.page === null && looked.menuChecked !== true
+      }),
+      8,
+      `${list.id} feeds page`,
+      async (entry) => {
+        directories.add(
+          await findDirectory(entry.host, new URL(entry.site).origin, month, {
+            large: isLarge(entry),
+            mainFeed: entry.feed,
+          }),
+        )
+      },
+    )
+    const feeds = showing.flatMap((entry) =>
+      (directories.get(entry.host)?.feeds ?? []).map((feed) => ({ entry, feed })),
+    )
+    await forEachLimit(
+      feeds.filter(({ entry, feed }) => !sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))),
+      2,
+      `${list.id} section`,
+      async ({ entry, feed }) => {
+        try {
+          sections.add(await section(entry.host, entry.name, feed, model))
+        } catch (error) {
+          console.error(`${feed.url}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      },
+    )
     await forEachLimit(
       showing.filter((entry) => {
         const looked = icons.get(entry.host)
@@ -276,7 +329,7 @@ async function main(): Promise<void> {
         icons.add(await findIcon(entry.host, entry.site, month))
       },
     )
-    write(list, month, found, icons)
+    write(list, month, found, icons, (entry) => sectionsOf(entry, directories, sections))
   }
 }
 
@@ -551,20 +604,51 @@ function shown(ranked: Entry[], category: string): Entry[] {
   return ranked.filter((entry) => entry.category === category && entry.check === true).slice(0, top)
 }
 
-function write(list: CatalogList, month: string, { funnel, ranked, rejected }: Found, icons: JsonLines<'Icon'>): void {
+function write(
+  list: CatalogList,
+  month: string,
+  { funnel, ranked, rejected }: Found,
+  icons: JsonLines<'Icon'>,
+  sectionsFor: (entry: Entry) => SiteSections,
+): void {
   funnel['checked in their category'] = ranked.filter((entry) => entry.check !== null).length
   funnel['confirmed in their category'] = ranked.filter((entry) => entry.check === true).length
-  const categories = CATEGORIES.map((category) => ({
-    id: category.id,
-    name: category.names[list.namesIn] ?? category.names.en,
-    sites: shown(ranked, category.id).map((entry) => ({
-      name: entry.name,
-      site: entry.site,
-      ...(entry.sitemap ? { sitemap: entry.feed } : { feed: entry.feed }),
-      ...iconOf(icons, entry.host),
-      ...(list.language ? {} : { language: entry.language }),
-    })),
-  })).filter((category) => category.sites.length > 0)
+  const confirmed = ranked.filter((entry) => entry.check === true)
+  const found = new Map(confirmed.map((entry) => [entry, sectionsFor(entry)]))
+  funnel['with feeds of sections'] = [...found.values()].filter((sections) => sections.byCategory.size > 0).length
+  const siteOf = (entry: Entry, feed: string, isSitemap: boolean, sections: ApiSection[]): ApiSite => ({
+    name: entry.name,
+    site: entry.site,
+    ...(isSitemap ? { sitemap: feed } : { feed }),
+    ...(sections.length > 0 ? { sections } : {}),
+    ...iconOf(icons, entry.host),
+    ...(list.language ? {} : { language: entry.language }),
+  })
+  const categories = CATEGORIES.map((category) => {
+    const sites = confirmed.flatMap((entry): ApiSite[] => {
+      const { mainFeed, byCategory } = found.get(entry) ?? {
+        mainFeed: null,
+        byCategory: new Map<string, ApiSection[]>(),
+      }
+      const inCategory = byCategory.get(category.id) ?? []
+      if (entry.category === category.id) {
+        // A feed found on its page of feeds is worth more than a sitemap: it gives each article's text.
+        const feed = entry.sitemap && mainFeed ? mainFeed : entry.feed
+        return [
+          siteOf(
+            entry,
+            feed,
+            entry.sitemap && !mainFeed,
+            inCategory.filter((one) => one.feed !== feed),
+          ),
+        ]
+      }
+      // A site whose own category is another one is listed here by its sections about this one.
+      const [first, ...rest] = inCategory
+      return first === undefined ? [] : [siteOf(entry, first.feed, false, rest)]
+    })
+    return { id: category.id, name: category.names[list.namesIn] ?? category.names.en, sites: withoutTwins(sites) }
+  }).filter((category) => category.sites.length > 0)
   const catalog: Catalog = {
     id: list.id,
     language: list.language === null ? null : list.id,
@@ -581,6 +665,76 @@ function write(list: CatalogList, month: string, { funnel, ranked, rejected }: F
   writeFileSync(join(REPORT_DIR, `${list.id}.md`), report(list, month, funnel, json, ranked, rejected))
   writeIndex()
   console.error(`${list.id}: ${kb(Buffer.byteLength(json))}, ${kb(gzipSync(json).length)} compressed`)
+}
+
+/**
+ * One publication reached by two doors is listed once, at the better one's place: a site sharing a feed with
+ * one above it (franceinfo.fr and francetvinfo.fr), or bearing its name on the same domain (video.lefigaro.fr).
+ */
+function withoutTwins(sites: ApiSite[]): ApiSite[] {
+  const kept: ApiSite[] = []
+  for (const site of sites) {
+    const feeds = new Set(feedsOf(site))
+    const domain = domainOf(new URL(site.site).hostname)
+    const name = bareName(site.name)
+    const twin = kept.some(
+      (one) =>
+        (bareName(one.name) === name && domainOf(new URL(one.site).hostname) === domain) ||
+        feedsOf(one).some((feed) => feeds.has(feed)),
+    )
+    if (!twin) kept.push(site)
+  }
+  return kept
+}
+
+/** A name without case, spaces or signs: "LeFigaro" and "Le Figaro" are one. */
+function bareName(name: string): string {
+  return name.toLowerCase().replaceAll(/[^\p{L}\p{N}]/gu, '')
+}
+
+function feedsOf(site: ApiSite): string[] {
+  return [site.feed ?? site.sitemap ?? '', ...(site.sections ?? []).map((one) => one.feed)].filter(Boolean)
+}
+
+/** What a site's feeds of sections are about, by category, and its main feed among them. */
+type SiteSections = { mainFeed: string | null; byCategory: Map<string, ApiSection[]> }
+
+function sectionsOf(entry: Entry, directories: JsonLines<'Directory'>, sections: JsonLines<'Section'>): SiteSections {
+  const byCategory = new Map<string, ApiSection[]>()
+  let mainFeed: string | null = null
+  for (const feed of directories.get(entry.host)?.feeds ?? []) {
+    const about: Section | undefined = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+    if (!about || about.category === OTHER) continue
+    // The first feed about the site's own subject, or about all of it, is its main one.
+    if (about.category === 'general' || about.category === entry.category) mainFeed ??= feed.url
+    if (about.category === 'general' || feed.url === entry.feed) continue
+    const inCategory = byCategory.get(about.category) ?? []
+    // Two feeds of one section ("Bourse" twice): the first is kept.
+    if (!inCategory.some((one) => one.name.toLowerCase() === about.name.toLowerCase())) {
+      inCategory.push({ name: sectionName(about.name, entry.language), feed: feed.url })
+    }
+    byCategory.set(about.category, inCategory)
+  }
+  return { mainFeed, byCategory }
+}
+
+/** A name some sites write in capitals, as "GOLF", written as a name: "Golf". */
+function sectionName(name: string, language: string): string {
+  if (name.length <= 3 || name !== name.toLocaleUpperCase(language)) return name
+  const lower = name.toLocaleLowerCase(language)
+  return lower.charAt(0).toLocaleUpperCase(language) + lower.slice(1)
+}
+
+/**
+ * A large site, which may keep a feed per section: among the most visited, or named as a
+ * publication by a source.
+ */
+function isLarge(entry: Entry): boolean {
+  return entry.rank <= LARGE_RANK || entry.trusted
+}
+
+function sectionKey(host: string, asked: string, prompt: string, feedUrl: string): string {
+  return `${host} ${asked} ${prompt} ${feedUrl}`
 }
 
 /** The catalogs there are, from the files themselves: a run may build only one of them. */

@@ -3,8 +3,10 @@ import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 
 import type { CategoryId } from './api.ts'
-import { CACHE_DIR } from './cache.ts'
+import { API_DIR, CACHE_DIR, forEachLimit } from './cache.ts'
 import type { CatalogList } from './config.ts'
+import { domainOf } from './directory.ts'
+import { fetchText } from './feed.ts'
 import { parse } from './validate.ts'
 
 /**
@@ -413,5 +415,66 @@ export async function knownSites(list: CatalogList, month: string): Promise<Map<
   await fromWikidata(list, month, add)
   await fromAwesome(list, month, add)
   await fromDevelopers(list, month, add)
+  await fromCitations(list, month, add)
   return sites
+}
+
+/** A site counts as cited when this many sites of the catalog link to it from their feed. */
+const MIN_CITING = 2
+/** A site cited from this many categories is a platform (an encyclopedia, a video site), not a publication of one subject. */
+const MAX_CITING_CATEGORIES = 5
+const FEED_ACCEPT = 'application/rss+xml,application/atom+xml,application/xml;q=0.9,*/*;q=0.5'
+
+/**
+ * Sites the catalog's own sites link to from their articles: publications of a subject cite
+ * others of the same subject, which brings niche ones no other source knows. The catalog
+ * published last is read, and a site is kept when several of its sites cite it.
+ */
+async function fromCitations(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  const path = join(API_DIR, `${list.id}.json`)
+  if (!existsSync(path)) return
+  const catalog = parse('Catalog', JSON.parse(readFileSync(path, 'utf8')))
+  const seeds = new Map<string, { feed: string; categories: Set<string> }>()
+  for (const category of catalog.categories) {
+    for (const site of category.sites) {
+      const host = hostOfUrl(site.site)
+      if (host === null || site.feed === undefined) continue
+      const seed = seeds.get(host) ?? { feed: site.feed, categories: new Set<string>() }
+      seed.categories.add(category.id)
+      seeds.set(host, seed)
+    }
+  }
+  const cited = new Map<string, { origin: string; by: Set<string>; categories: Set<string> }>()
+  await forEachLimit([...seeds], 8, `${list.id} citations`, async ([host, seed]) => {
+    let xml = ''
+    try {
+      xml = await cached(month, `cited-${host}.xml`, async () => {
+        const response = await fetchText(seed.feed, FEED_ACCEPT)
+        return response.text
+      })
+    } catch {
+      return
+    }
+    for (const match of xml.matchAll(/href=(?:"|'|&quot;|&#34;|&#x22;)(https?:\/\/[^"'<>\s&]+)/giu)) {
+      const target = hostOfUrl(match[1] ?? '')
+      if (target === null || PLATFORMS.has(target) || sameDomain(target, host) || seeds.has(target)) continue
+      const entry = cited.get(target) ?? {
+        origin: new URL(match[1] ?? '').origin.replace(/^http:/u, 'https:'),
+        by: new Set<string>(),
+        categories: new Set<string>(),
+      }
+      entry.by.add(host)
+      for (const category of seed.categories) entry.categories.add(category)
+      cited.set(target, entry)
+    }
+  })
+  for (const [host, { origin, by, categories }] of cited) {
+    if (by.size < MIN_CITING || categories.size >= MAX_CITING_CATEGORIES) continue
+    add({ host, origin, from: [`cited:${by.size}`], publication: false, links: 0, shared: 0 })
+  }
+}
+
+/** Two hosts of one site: "blog.example.com" and "example.com". */
+function sameDomain(a: string, b: string): boolean {
+  return domainOf(a) === domainOf(b)
 }

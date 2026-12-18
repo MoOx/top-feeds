@@ -43,11 +43,18 @@
         },
         "feed": {
           "type": "string",
-          "description": "Its RSS or Atom feed, which published in the 30 days before the catalog was built. A site has a feed or a sitemap, never both."
+          "description": "Its RSS or Atom feed, which published in the 90 days before the catalog was built. A site has a feed or a sitemap, never both."
         },
         "sitemap": {
           "type": "string",
           "description": "For a site without a feed: its sitemap for news, in the format search engines read, which lists every article of its last two days with its title and its date."
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Section"
+          },
+          "description": "Feeds of the site's sections about this category, for a site that keeps one per section: \"Golf\" and \"Basket\" under a newspaper in Sports. A site is listed once in a category, and may be in several categories through its sections."
         },
         "icon": {
           "type": "string",
@@ -64,6 +71,23 @@
       ],
       "description": "A publication and its feed."
     },
+    "Section": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The section's short name, without the site's: \"Golf\"."
+        },
+        "feed": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "feed"
+      ],
+      "description": "One section of a site, and its feed."
+    },
     "Category": {
       "type": "object",
       "properties": {
@@ -79,7 +103,7 @@
           "items": {
             "$ref": "#/definitions/Site"
           },
-          "description": "At most 50 sites, best first."
+          "description": "Every site found, best first."
         }
       },
       "required": [

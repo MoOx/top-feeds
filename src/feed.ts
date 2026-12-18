@@ -23,13 +23,20 @@ const FEED_PATH = /(?:^|[/._=-])(?:rss|atom|feeds?)(?:[/._?&-]|$)/iu
 /** Where feeds usually live when a site declares none. */
 const USUAL_PATHS = ['/feed', '/rss', '/rss.xml', '/atom.xml', '/feed.xml', '/index.xml']
 
-/** The text at an address, over https, and where redirects ended. */
-export async function fetchText(url: string, accept: string): Promise<{ text: string; url: string }> {
+/**
+ * The text at an address, over https, and where redirects ended. A paywall's 402 still serves
+ * the page when asked to.
+ */
+export async function fetchText(
+  url: string,
+  accept: string,
+  { paywalled = false } = {},
+): Promise<{ text: string; url: string }> {
   const address = url.replace(/^http:\/\//iu, 'https://')
   const signal = AbortSignal.timeout(TIMEOUT_MS)
   try {
     const response = await fetch(address, { headers: { 'User-Agent': USER_AGENT, Accept: accept }, signal })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    if (!response.ok && !(paywalled && response.status === 402)) throw new Error(`HTTP ${response.status}`)
     return { text: await response.text(), url: response.url || address }
   } catch (error) {
     throw signal.aborted ? new Error('Timed out') : error

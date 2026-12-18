@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 
 import type { CategoryId } from './api.ts'
 import { CATEGORIES, OTHER } from './config.ts'
-import type { Probe } from './probe.ts'
+import type { FeedSample, Probe } from './probe.ts'
 import type { Shapes } from './shapes.ts'
 import { parse, schemaOf } from './validate.ts'
 
@@ -84,7 +84,7 @@ export function describe(site: Probe): string {
 
 /** One question to the local model, answered in JSON that follows the schema. */
 /** Asks the model, held to the shape of the answer by its schema, and checks what comes back. */
-export async function ask<K extends 'VerdictAnswer' | 'CheckAnswer' | 'VetAnswer' | 'KindAnswer'>(
+export async function ask<K extends 'VerdictAnswer' | 'CheckAnswer' | 'VetAnswer' | 'KindAnswer' | 'SectionAnswer'>(
   model: string,
   system: string,
   user: string,
@@ -219,4 +219,52 @@ export async function kind(site: Probe, model: string): Promise<Kind> {
   if (!site.feed) throw new Error(`${site.host} has no feed to read`)
   const answer = await ask(model, KIND_SYSTEM, describe(site), 'KindAnswer')
   return { host: site.host, model, prompt: KIND_VERSION, feedUrl: site.feed.url, kind: answer.kind }
+}
+
+/**
+ * One feed of a large site's sections: what it is about, in the catalog's categories, and the
+ * short name of its section. Its titles tell more than its own title, often the site's name.
+ */
+export type Section = {
+  host: string
+  model: string
+  prompt: string
+  feedUrl: string
+  /** The section's short name, without the site's: "Golf". */
+  name: string
+  /** A category, "general" for the feed of the whole site, or "other". */
+  category: string
+}
+
+export type SectionAnswer = { name: string; category: CategoryId | 'general' | 'other' }
+
+const SECTION_SYSTEM = [
+  'You sort the feeds of a large news site for the catalog of a news and feed reading app.',
+  "Given the site's name and one of its feeds (its title and latest titles), answer in JSON:",
+  '- name: the short name of the section the feed covers, in the language of its titles, without the',
+  '  site\'s name: "Golf", "Politique", "Recettes". For the feed of the whole site, the site\'s name.',
+  "- category: general when the feed carries the whole site's news or its front page, else the one subject of",
+  '  this list its titles are about:',
+  ...CATEGORIES.map((category) => `  ${category.id}: ${category.about}`),
+  `  ${OTHER}: none of the above (horoscopes, games, weather, obituaries, the site's own announcements, videos only...)`,
+].join('\n')
+
+export const SECTION_VERSION = createHash('sha256').update(SECTION_SYSTEM).digest('hex').slice(0, 8)
+
+export async function section(host: string, siteName: string, feed: FeedSample, model: string): Promise<Section> {
+  const user = [
+    `Site: ${siteName} (${host})`,
+    `Feed title: ${feed.title}`,
+    'Latest titles:',
+    ...feed.items.map((item) => `- ${item.title.slice(0, 120)}`),
+  ].join('\n')
+  const answer = await ask(model, SECTION_SYSTEM, user, 'SectionAnswer')
+  return {
+    host,
+    model,
+    prompt: SECTION_VERSION,
+    feedUrl: feed.url,
+    name: answer.name.trim(),
+    category: answer.category,
+  }
 }

@@ -5,11 +5,14 @@ import type {
   Kind,
   KindAnswer,
   OllamaReply,
+  Section,
+  SectionAnswer,
   Verdict,
   VerdictAnswer,
   VetAnswer,
   Vetting,
 } from './classify.ts'
+import type { Directory } from './directory.ts'
 import type { Icon } from './icon.ts'
 import type { Overrides } from './overrides.ts'
 import type { Probe, Screening, Signal } from './probe.ts'
@@ -25,6 +28,7 @@ export type Shapes = {
   CatalogIndex: CatalogIndex
   Check: Check
   CheckAnswer: CheckAnswer
+  Directory: Directory
   HnSearch: HnSearch
   Icon: Icon
   Kind: Kind
@@ -33,6 +37,8 @@ export type Shapes = {
   Overrides: Overrides
   Probe: Probe
   Screening: Screening
+  Section: Section
+  SectionAnswer: SectionAnswer
   Signal: Signal
   Verdict: Verdict
   VerdictAnswer: VerdictAnswer

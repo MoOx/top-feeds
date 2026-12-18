@@ -42,7 +42,7 @@ export type Site = {
   /** Its home page. */
   site: string
   /**
-   * Its RSS or Atom feed, which published in the 30 days before the catalog was built. A site
+   * Its RSS or Atom feed, which published in the 90 days before the catalog was built. A site
    * has a feed or a sitemap, never both.
    */
   feed?: string
@@ -52,6 +52,12 @@ export type Site = {
    */
   sitemap?: string
   /**
+   * Feeds of the site's sections about this category, for a site that keeps one per section:
+   * "Golf" and "Basket" under a newspaper in Sports. A site is listed once in a category, and
+   * may be in several categories through its sections.
+   */
+  sections?: Section[]
+  /**
    * The icon it gives phones' home screens, else the largest one it declares, else
    * "/favicon.ico", checked to answer an image. Size and format vary: draw it in a fixed square.
    */
@@ -60,11 +66,18 @@ export type Site = {
   language?: string
 }
 
+/** One section of a site, and its feed. */
+export type Section = {
+  /** The section's short name, without the site's: "Golf". */
+  name: string
+  feed: string
+}
+
 export type Category = {
   id: CategoryId
   /** Its name in the catalog's language. */
   name: string
-  /** At most 50 sites, best first. */
+  /** Every site found, best first. */
   sites: Site[]
 }
 

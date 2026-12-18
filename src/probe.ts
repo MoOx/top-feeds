@@ -153,7 +153,7 @@ async function readSite(host: string, origin: string, month: string): Promise<Pr
   return result
 }
 
-async function readFeed(url: string): Promise<FeedSample | null> {
+export async function readFeed(url: string): Promise<FeedSample | null> {
   try {
     const response = await fetchText(url, FEED_ACCEPT)
     const feed = parseFeed(response.text)

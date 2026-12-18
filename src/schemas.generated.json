@@ -74,11 +74,32 @@
                   },
                   "feed": {
                     "type": "string",
-                    "description": "Its RSS or Atom feed, which published in the 30 days before the catalog was built. A site has a feed or a sitemap, never both."
+                    "description": "Its RSS or Atom feed, which published in the 90 days before the catalog was built. A site has a feed or a sitemap, never both."
                   },
                   "sitemap": {
                     "type": "string",
                     "description": "For a site without a feed: its sitemap for news, in the format search engines read, which lists every article of its last two days with its title and its date."
+                  },
+                  "sections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "description": "The section's short name, without the site's: \"Golf\"."
+                        },
+                        "feed": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "feed"
+                      ],
+                      "description": "One section of a site, and its feed."
+                    },
+                    "description": "Feeds of the site's sections about this category, for a site that keeps one per section: \"Golf\" and \"Basket\" under a newspaper in Sports. A site is listed once in a category, and may be in several categories through its sections."
                   },
                   "icon": {
                     "type": "string",
@@ -95,7 +116,7 @@
                 ],
                 "description": "A publication and its feed."
               },
-              "description": "At most 50 sites, best first."
+              "description": "Every site found, best first."
             }
           },
           "required": [
@@ -203,6 +224,95 @@
     "required": [
       "fits"
     ]
+  },
+  "Directory": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "month": {
+        "type": "string",
+        "description": "The month it was looked for, as \"202611\": a site may add its page later."
+      },
+      "page": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The page that lists the site's feeds, or null when none was found."
+      },
+      "feeds": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "format": {
+              "type": "string",
+              "const": "sitemap",
+              "description": "A sitemap for news, read for a site without a feed. Absent for an RSS or Atom feed."
+            },
+            "title": {
+              "type": "string"
+            },
+            "language": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "itemCount": {
+              "type": "number"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "title",
+                  "at"
+                ]
+              },
+              "description": "The most recent items, newest first: what the classifier reads."
+            }
+          },
+          "required": [
+            "url",
+            "title",
+            "language",
+            "itemCount",
+            "items"
+          ],
+          "description": "What a site is: its home page, then the feed it declares or keeps at a usual address."
+        },
+        "description": "The feeds of that page that published in the last 90 days."
+      },
+      "menuChecked": {
+        "type": "boolean",
+        "description": "For a large site without such a page: its sections were tried for a feed of their own."
+      }
+    },
+    "required": [
+      "host",
+      "month",
+      "page",
+      "feeds"
+    ],
+    "description": "The feeds of a site's sections. Large sites keep one feed per section (sports, golf, travel) and list them on a page of their own, linked from the home page as \"RSS\" or kept at a usual address such as /rss. That page is found the same way on every site."
   },
   "HnSearch": {
     "type": "object",
@@ -519,6 +629,93 @@
     "required": [
       "host",
       "verdict"
+    ]
+  },
+  "Section": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "model": {
+        "type": "string"
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "feedUrl": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string",
+        "description": "The section's short name, without the site's: \"Golf\"."
+      },
+      "category": {
+        "type": "string",
+        "description": "A category, \"general\" for the feed of the whole site, or \"other\"."
+      }
+    },
+    "required": [
+      "host",
+      "model",
+      "prompt",
+      "feedUrl",
+      "name",
+      "category"
+    ],
+    "description": "One feed of a large site's sections: what it is about, in the catalog's categories, and the short name of its section. Its titles tell more than its own title, often the site's name."
+  },
+  "SectionAnswer": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "category": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "news",
+              "local",
+              "business",
+              "marketing",
+              "tech",
+              "dev",
+              "security",
+              "design",
+              "science",
+              "health",
+              "sports",
+              "gaming",
+              "screen",
+              "music",
+              "culture",
+              "food",
+              "travel",
+              "style",
+              "home",
+              "auto",
+              "parenting",
+              "planet",
+              "deals"
+            ],
+            "description": "A category's id, the same in every catalog. Ids can be added, never changed: an app should skip one it does not know."
+          },
+          {
+            "type": "string",
+            "const": "general"
+          },
+          {
+            "type": "string",
+            "const": "other"
+          }
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "category"
     ]
   },
   "Signal": {
