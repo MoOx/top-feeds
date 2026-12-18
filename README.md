@@ -89,13 +89,16 @@ code: the few corrections made by hand are in `overrides.json`.
      [Lobsters](https://lobste.rs) over a year, for development and security;
    - the most visited sites of the Chrome UX Report, by country or worldwide, which also give
      the order;
+   - the sites of the most followed developers and of the organizations on
+     [GitHub](https://github.com), by the place their profile gives, for the blogs too little
+     visited for Chrome's report;
    - the sites that the publications of the last catalog link to in their own feeds, when at
      least two of them do.
 2. **Screening**: Cloudflare's family resolver (1.1.1.3) leaves out adult and malware sites.
 3. **Reading**: the home page, and the feed it declares or keeps at a usual address, else the
    one a source gives, else the sitemap for news its robots.txt declares: every article of its
    last two days with its title and date, the format search engines read for news. A feed a source gives that only a hosting service serves is left out.
-4. **Activity**: a feed or sitemap with nothing new for 90 days is left out: a slow publication or a seasonal section stays.
+4. **Activity**: a feed or sitemap with nothing new for 90 days is left out: a slow publication or a seasonal section stays. A development blog may stay six months.
 5. **Classification**: a local model (`qwen3:8b`, through Ollama) reads the site's names and
    latest titles. It gives the language, the category, and whether it is a publication.
 6. **Publication or not**: a site no source vouches for, and without a sitemap for news, is kept

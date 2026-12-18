@@ -422,6 +422,58 @@ function languageList(id: string, countries: [string, number, number][]): Catalo
   }
 }
 
+/**
+ * How developers write where they live on GitHub, by country: its name in English and in its
+ * language, then its largest tech cities, which many write alone.
+ */
+export const GITHUB_PLACES: Record<string, string[]> = {
+  us: ['United States', 'USA', 'San Francisco', 'New York', 'Seattle', 'Boston', 'Austin', 'Los Angeles', 'Chicago'],
+  gb: ['United Kingdom', 'UK', 'England', 'Scotland', 'London', 'Manchester', 'Edinburgh', 'Cambridge'],
+  ca: ['Canada', 'Toronto', 'Montreal', 'Montréal', 'Vancouver', 'Ottawa', 'Québec'],
+  au: ['Australia', 'Sydney', 'Melbourne', 'Brisbane'],
+  fr: [
+    'France',
+    'Paris',
+    'Lyon',
+    'Toulouse',
+    'Nantes',
+    'Bordeaux',
+    'Lille',
+    'Montpellier',
+    'Rennes',
+    'Grenoble',
+    'Marseille',
+    'Strasbourg',
+    'Nice',
+  ],
+  be: ['Belgium', 'Belgique', 'België', 'Brussels', 'Bruxelles', 'Liège'],
+  ch: ['Switzerland', 'Suisse', 'Schweiz', 'Svizzera', 'Zurich', 'Zürich', 'Geneva', 'Genève', 'Lausanne', 'Bern'],
+  de: ['Germany', 'Deutschland', 'Berlin', 'Munich', 'München', 'Hamburg', 'Cologne', 'Köln', 'Frankfurt', 'Stuttgart'],
+  at: ['Austria', 'Österreich', 'Vienna', 'Wien', 'Graz'],
+  es: ['Spain', 'España', 'Madrid', 'Barcelona', 'Valencia', 'Sevilla'],
+  mx: ['Mexico', 'México', 'Ciudad de México', 'Guadalajara', 'Monterrey'],
+  ar: ['Argentina', 'Buenos Aires', 'Córdoba'],
+  co: ['Colombia', 'Bogotá', 'Medellín'],
+  cl: ['Chile', 'Santiago'],
+  it: ['Italy', 'Italia', 'Milan', 'Milano', 'Rome', 'Roma', 'Turin', 'Torino', 'Bologna'],
+  br: ['Brazil', 'Brasil', 'São Paulo', 'Rio de Janeiro', 'Belo Horizonte', 'Curitiba', 'Porto Alegre'],
+  pt: ['Portugal', 'Lisbon', 'Lisboa', 'Porto'],
+  eg: ['Egypt', 'مصر', 'Cairo'],
+  sa: ['Saudi Arabia', 'السعودية', 'Riyadh'],
+  ae: ['United Arab Emirates', 'UAE', 'Dubai', 'Abu Dhabi'],
+  iq: ['Iraq', 'العراق', 'Baghdad'],
+  dz: ['Algeria', 'Algérie', 'الجزائر', 'Algiers', 'Alger'],
+  ma: ['Morocco', 'Maroc', 'المغرب', 'Casablanca', 'Rabat'],
+  jp: ['Japan', '日本', 'Tokyo', '東京', 'Osaka', 'Kyoto', 'Fukuoka'],
+  kr: ['Korea', 'South Korea', '대한민국', '한국', 'Seoul', '서울', 'Busan'],
+  cn: ['China', '中国', 'Beijing', '北京', 'Shanghai', '上海', 'Shenzhen', '深圳', 'Hangzhou', '杭州', 'Guangzhou'],
+  sg: ['Singapore'],
+  my: ['Malaysia', 'Kuala Lumpur'],
+}
+
+/** The followers a developer needs on GitHub for their site to be read, by band, most followed first. */
+export const GITHUB_FOLLOWERS = ['>=2000', '800..1999', '400..799', '200..399', '120..199']
+
 /** The ids of the languages are BCP 47 tags. */
 export const LISTS: Record<string, CatalogList> = {
   en: languageList('en', [
@@ -493,6 +545,15 @@ export const ODDS_CATEGORIES = ['news', 'local', 'sports']
 
 /** A site is followed for what it publishes: one with nothing new for this long is left out. */
 export const ACTIVE_DAYS = 90
+
+/**
+ * The days a category's feed may go without anything new and stay, where it differs from
+ * ACTIVE_DAYS: a developer's blog posts when there is something worth writing.
+ */
+export const ACTIVE_DAYS_BY_CATEGORY: Readonly<Record<string, number>> = { dev: 182 }
+
+/** The longest of the windows: a feed this quiet is left out in every category. */
+export const LONGEST_ACTIVE_DAYS = Math.max(ACTIVE_DAYS, ...Object.values(ACTIVE_DAYS_BY_CATEGORY))
 
 /**
  * How many sites each category holds at most, unless the command asks for another number: all

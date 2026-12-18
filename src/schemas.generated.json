@@ -314,6 +314,78 @@
     ],
     "description": "The feeds of a site's sections. Large sites keep one feed per section (sports, golf, travel) and list them on a page of their own, linked from the home page as \"RSS\" or kept at a usual address such as /rss. That page is found the same way on every site."
   },
+  "GitHubSearch": {
+    "type": "object",
+    "properties": {
+      "data": {
+        "type": "object",
+        "properties": {
+          "search": {
+            "type": "object",
+            "properties": {
+              "pageInfo": {
+                "type": "object",
+                "properties": {
+                  "hasNextPage": {
+                    "type": "boolean"
+                  },
+                  "endCursor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "hasNextPage",
+                  "endCursor"
+                ]
+              },
+              "nodes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "login": {
+                      "type": "string"
+                    },
+                    "websiteUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "followers": {
+                      "type": "object",
+                      "properties": {
+                        "totalCount": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "totalCount"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "pageInfo",
+              "nodes"
+            ]
+          }
+        },
+        "required": [
+          "search"
+        ]
+      }
+    },
+    "required": [
+      "data"
+    ],
+    "description": "What GitHub's search of accounts answers, of what is read."
+  },
   "HnSearch": {
     "type": "object",
     "properties": {

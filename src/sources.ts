@@ -1,9 +1,12 @@
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 
 import type { CategoryId } from './api.ts'
 import { API_DIR, CACHE_DIR, forEachLimit } from './cache.ts'
+import { GITHUB_FOLLOWERS, GITHUB_PLACES } from './config.ts'
 import type { CatalogList } from './config.ts'
 import { domainOf } from './directory.ts'
 import { fetchText } from './feed.ts'
@@ -19,6 +22,16 @@ import { parse } from './validate.ts'
 
 /** What Hacker News's search answers, of what is read. */
 export type HnSearch = { hits: { url?: string | null }[] }
+
+/** What GitHub's search of accounts answers, of what is read. */
+export type GitHubSearch = {
+  data: {
+    search: {
+      pageInfo: { hasNextPage: boolean; endCursor: string | null }
+      nodes: { login?: string; websiteUrl?: string | null; followers?: { totalCount: number } }[]
+    }
+  }
+}
 
 export type Known = {
   /** The host without "www.". */
@@ -36,6 +49,8 @@ export type Known = {
   links: number
   /** How many of its articles reached the top of Hacker News or Lobsters over a year. */
   shared: number
+  /** How many follow its author on GitHub, for a developer's site. */
+  followers?: number | undefined
 }
 
 const USER_AGENT = 'top-feeds/1 (+https://github.com/MoOx/top-feeds)'
@@ -411,12 +426,102 @@ export async function knownSites(list: CatalogList, month: string): Promise<Map<
     existing.category ??= known.category
     existing.links = Math.max(existing.links, known.links)
     existing.shared = Math.max(existing.shared, known.shared)
+    existing.followers = Math.max(existing.followers ?? 0, known.followers ?? 0)
   }
   await fromWikidata(list, month, add)
   await fromAwesome(list, month, add)
   await fromDevelopers(list, month, add)
+  await fromGitHub(list, month, add)
   await fromCitations(list, month, add)
   return sites
+}
+
+const GITHUB_QUERY = `query($q: String!, $after: String) {
+  search(query: $q, type: USER, first: 100, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      ... on User { login websiteUrl followers { totalCount } }
+      ... on Organization { login websiteUrl }
+    }
+  }
+}`
+/** Where developers keep their profile, not a site of their own. */
+const PROFILES =
+  /(?:^|\.)(?:linkedin\.com|instagram\.com|facebook\.com|twitch\.tv|t\.me|discord\.gg|linktr\.ee|about\.me|gitlab\.com|npmjs\.com|google\.com|dev\.to|stackoverflow\.com|keybase\.io|substack\.com|hashnode\.dev|calendly\.com|notion\.site|malt\.[a-z]+)$/u
+
+/**
+ * The sites of the developers and companies the countries of a list have on GitHub: the most
+ * followed people and the organizations, by the place their profile gives. Developers' blogs are
+ * seldom visited enough for Chrome's report, and Wikidata does not know them.
+ */
+async function fromGitHub(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  const countries = list.sources.flatMap((source) =>
+    source.presenceOnly === true || !source.list.startsWith('country/') ? [] : [source.list.slice('country/'.length)],
+  )
+  const places = [...new Set(countries.flatMap((country) => GITHUB_PLACES[country] ?? []))]
+  if (places.length === 0) return
+  const token = gitHubToken()
+  const queries = places.flatMap((place) => [
+    ...GITHUB_FOLLOWERS.map((followers) => `location:"${place}" type:user followers:${followers} sort:followers`),
+    `location:"${place}" type:org`,
+  ])
+  let read = 0
+  for (const query of queries) {
+    let after: string | null = null
+    for (let page = 0; page < 10; page++) {
+      const name = `github-${createHash('sha256').update(`${query} ${page}`).digest('hex').slice(0, 16)}.json`
+      const cursor = after
+      const json = await cached(month, name, async () => {
+        if (token === null) throw new Error('GitHub needs a token: sign in with gh, or set GITHUB_TOKEN')
+        return gitHubSearch(token, query, cursor)
+      })
+      const { search } = parse('GitHubSearch', JSON.parse(json)).data
+      for (const node of search.nodes) {
+        if (node.websiteUrl === undefined || node.websiteUrl === null || node.websiteUrl === '') continue
+        const url = /^https?:\/\//iu.test(node.websiteUrl) ? node.websiteUrl : `https://${node.websiteUrl}`
+        const host = hostOfUrl(url)
+        if (host === null || !host.includes('.') || PLATFORMS.has(host) || PROFILES.test(host)) continue
+        add({
+          host,
+          origin: new URL(url).origin.replace(/^http:/u, 'https:'),
+          from: [`github:${node.login ?? ''}`],
+          publication: false,
+          links: 0,
+          shared: 0,
+          followers: node.followers?.totalCount ?? 0,
+        })
+      }
+      read += 1
+      if (!search.pageInfo.hasNextPage || search.pageInfo.endCursor === null) break
+      after = search.pageInfo.endCursor
+    }
+  }
+  console.error(`${list.id} github: ${read} pages of accounts`)
+}
+
+/** The token gh signed in with, else GITHUB_TOKEN; never shown. */
+function gitHubToken(): string | null {
+  try {
+    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return process.env['GITHUB_TOKEN'] ?? null
+  }
+}
+
+async function gitHubSearch(token: string, query: string, after: string | null): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { 'User-Agent': USER_AGENT, Authorization: `bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: GITHUB_QUERY, variables: { q: query, after } }),
+      signal: AbortSignal.timeout(60_000),
+    })
+    const text = await response.text()
+    // A search past its limit answers with errors and no data: it is retried, slowly.
+    if (response.ok && text.includes('"search"')) return text
+    if (attempt === 4) throw new Error(`GitHub search "${query}": HTTP ${response.status}`)
+    await setTimeout(30_000 * attempt)
+  }
 }
 
 /** A site counts as cited when this many sites of the catalog link to it from their feed. */

@@ -16,7 +16,7 @@ import type { Directory } from './directory.ts'
 import type { Icon } from './icon.ts'
 import type { Overrides } from './overrides.ts'
 import type { Probe, Screening, Signal } from './probe.ts'
-import type { HnSearch } from './sources.ts'
+import type { GitHubSearch, HnSearch } from './sources.ts'
 
 /**
  * Every shape read from outside the code (the model, the web, the cache, overrides.json) or
@@ -29,6 +29,7 @@ export type Shapes = {
   Check: Check
   CheckAnswer: CheckAnswer
   Directory: Directory
+  GitHubSearch: GitHubSearch
   HnSearch: HnSearch
   Icon: Icon
   Kind: Kind

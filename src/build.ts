@@ -18,7 +18,17 @@ import {
   VET_VERSION,
 } from './classify.ts'
 import type { Check, Section, Verdict } from './classify.ts'
-import { ACTIVE_DAYS, CATEGORIES, DEFAULT_MODEL, DEFAULT_TOP, LISTS, ODDS_CATEGORIES, OTHER } from './config.ts'
+import {
+  ACTIVE_DAYS,
+  ACTIVE_DAYS_BY_CATEGORY,
+  CATEGORIES,
+  DEFAULT_MODEL,
+  DEFAULT_TOP,
+  LISTS,
+  LONGEST_ACTIVE_DAYS,
+  ODDS_CATEGORIES,
+  OTHER,
+} from './config.ts'
 import type { CatalogList } from './config.ts'
 import { candidates, previousMonth } from './crux.ts'
 import type { Candidate } from './crux.ts'
@@ -91,6 +101,8 @@ type Entry = {
   titles: string[]
   links: number
   shared: number
+  /** How many follow its author on GitHub. */
+  followers: number
   /** Where it was found: "crux", then the other sources. */
   from: string[]
   /** What the second look said of its category: null when it was not asked. */
@@ -175,7 +187,7 @@ async function main(): Promise<void> {
       },
     )
     if (values['read-only']) continue
-    const active = reachable.filter((site) => isActive(probes.get(site.host)))
+    const active = reachable.filter((site) => isActive(probes.get(site.host), LONGEST_ACTIVE_DAYS))
     await forEachLimit(
       active.filter((site) => {
         const feed = probes.get(site.host)?.feed
@@ -455,8 +467,8 @@ function collect(
     if (read?.url) count('home page read')
     if (!read?.feed) continue
     count('with a feed')
-    if (!isActive(read)) continue
-    count(`active (${ACTIVE_DAYS} days)`)
+    if (!isActive(read, LONGEST_ACTIVE_DAYS)) continue
+    count(`active (${LONGEST_ACTIVE_DAYS} days)`)
     const verdict = verdictOf(verdicts, site.host, read.feed.url)
     const override = overrideFor(site.host, read.url)
     if (!verdict || override.exclude) continue
@@ -479,12 +491,16 @@ function collect(
       presence: site.presence,
       links: site.known?.links ?? 0,
       shared: site.known?.shared ?? 0,
+      followers: site.known?.followers ?? 0,
       from: [...(Number.isFinite(site.rank) ? [`crux:${site.rank}`] : []), ...(site.known?.from ?? [])],
       weekly: weeklyItems(read.feed),
       titles: read.feed.items.slice(0, 3).map((item) => item.title),
       // A list's subject is checked like the model's: some lists file a site under the wrong one.
       check: override.category ? true : null,
     }
+    // A quiet feed stays only in a category that allows it.
+    if (!isActive(read, ACTIVE_DAYS_BY_CATEGORY[entry.category] ?? ACTIVE_DAYS)) continue
+    count(`active for its category (${ACTIVE_DAYS} days, ${activeDaysNote()})`)
     if (list.language && verdict.language !== list.language) continue
     count(list.language ? `in ${list.language}` : 'any language')
     // A publication by a source's word, a sitemap for news, or the model's, asked twice.
@@ -510,6 +526,7 @@ function collect(
       bucket(a.rank) - bucket(b.rank),
       b.links - a.links,
       b.shared - a.shared,
+      b.followers - a.followers,
       b.presence - a.presence,
       b.weekly - a.weekly,
       a.host.localeCompare(b.host),
@@ -592,6 +609,13 @@ function iconOf(icons: JsonLines<'Icon'>, host: string): { icon?: string } {
 /** For sorting by several keys: the first one on which two items differ. */
 function firstDifference(...differences: number[]): number {
   return differences.find((difference) => difference !== 0) ?? 0
+}
+
+/** The categories with a window of their own, as "dev 182 days". */
+function activeDaysNote(): string {
+  return Object.entries(ACTIVE_DAYS_BY_CATEGORY)
+    .map(([category, days]) => `${category} ${days} days`)
+    .join(', ')
 }
 
 /** Chrome's rank, a site it does not rank last: Infinity - Infinity would not sort. */

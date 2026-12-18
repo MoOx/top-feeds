@@ -2,7 +2,7 @@ import { Resolver } from 'node:dns/promises'
 
 import { parseHTML } from 'linkedom'
 
-import { ACTIVE_DAYS, RETRY_MONTHS } from './config.ts'
+import { ACTIVE_DAYS, LONGEST_ACTIVE_DAYS, RETRY_MONTHS } from './config.ts'
 import { feedLinks, fetchText, parseFeed, usualFeedUrls } from './feed.ts'
 import { declaredNewsSitemaps, readNewsSitemap } from './sitemap.ts'
 
@@ -85,7 +85,7 @@ export async function probe(
   }
   if (known?.feed) {
     const feed = await readFeed(known.feed.url)
-    if (feed && isActive({ ...known, feed })) return { ...known, feed }
+    if (feed && isActive({ ...known, feed }, LONGEST_ACTIVE_DAYS)) return { ...known, feed }
   } else if (known?.pageMonth && monthsBetween(known.pageMonth, month) < RETRY_MONTHS) {
     const unreachable = known.error !== null && !known.error.startsWith('HTTP ')
     // A site read before sitemaps for news were looked for gets that look once.
@@ -188,10 +188,10 @@ export function latestAt(feed: FeedSample): number | null {
 }
 
 /** Whether the site's feed has something recent. */
-export function isActive(site: Probe | undefined, now = Date.now()): boolean {
+export function isActive(site: Probe | undefined, days = ACTIVE_DAYS, now = Date.now()): boolean {
   if (!site?.feed) return false
   const latest = latestAt(site.feed)
-  return latest !== null && latest > now - ACTIVE_DAYS * 86_400_000
+  return latest !== null && latest > now - days * 86_400_000
 }
 
 /** How many of the kept items came out in the last week: how much the site publishes. */
