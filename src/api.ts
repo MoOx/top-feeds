@@ -54,7 +54,8 @@ export type Site = {
   /**
    * Feeds of the site's sections about this category, for a site that keeps one per section:
    * "Golf" and "Basket" under a newspaper in Sports. A site is listed once in a category, and
-   * may be in several categories through its sections.
+   * may be in several categories through its sections: listed for them only, its feed is the
+   * first of them.
    */
   sections?: Section[]
   /**

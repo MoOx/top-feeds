@@ -204,6 +204,40 @@ export async function check(site: Probe, category: string, model: string): Promi
   return { host: site.host, model, prompt: CHECK_VERSION, feedUrl: site.feed.url, category, fits: answer.fits }
 }
 
+const SECTION_CHECK_SYSTEM = [
+  'You check where a section of a large site belongs in the catalog of a news and feed reading app.',
+  "Given the site's name, the feed of one of its sections (its title and latest titles) and a subject,",
+  'answer in JSON with "fits": true when most of the titles are about that subject, as it is described.',
+  'False when the titles are about something else that only shares a word with it: building and real',
+  'estate development is not software development, a training course is not programming.',
+].join('\n')
+
+export const SECTION_CHECK_VERSION = createHash('sha256')
+  .update(SECTION_CHECK_SYSTEM + JSON.stringify(CATEGORIES.map(({ id, about }) => [id, about])))
+  .digest('hex')
+  .slice(0, 8)
+
+/** A second look at a section the model filed under another subject than its site's. */
+export async function checkSection(
+  host: string,
+  siteName: string,
+  feed: FeedSample,
+  category: string,
+  model: string,
+): Promise<Check> {
+  const about = CATEGORIES.find((known) => known.id === category)?.about ?? category
+  const user = [
+    `Site: ${siteName} (${host})`,
+    `Feed title: ${feed.title}`,
+    'Latest titles:',
+    ...feed.items.map((item) => `- ${item.title.slice(0, 120)}`),
+    '',
+    `Subject: ${about}`,
+  ].join('\n')
+  const answer = await ask(model, SECTION_CHECK_SYSTEM, user, 'CheckAnswer')
+  return { host, model, prompt: SECTION_CHECK_VERSION, feedUrl: feed.url, category, fits: answer.fits }
+}
+
 /**
  * A last question before a site is shown: nothing here should point at pirated works or at
  * gambling. Asked on its own, as the model misses it among other questions.

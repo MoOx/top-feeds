@@ -7,12 +7,14 @@ import type { Catalog, CatalogIndex, Section as ApiSection, Site as ApiSite } fr
 import { API_DIR, CACHE_DIR, forEachLimit, JsonLines, REPORT_DIR } from './cache.ts'
 import {
   check,
+  checkSection,
   CHECK_VERSION,
   classify,
   kind,
   KIND_VERSION,
   PROMPT_VERSION,
   section,
+  SECTION_CHECK_VERSION,
   SECTION_VERSION,
   setRest,
   vet,
@@ -334,6 +336,28 @@ async function main(): Promise<void> {
         }
       },
     )
+    // A section filed under another subject than its site's is looked at again: words mislead.
+    const elsewhere = feeds.filter(({ entry, feed }) => {
+      const about = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+      return about !== undefined && isElsewhere(entry, feed.url, about.category)
+    })
+    await forEachLimit(
+      elsewhere.filter(({ entry, feed }) => {
+        const about = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+        return about && !checks.get(checkKey(entry.host, model, SECTION_CHECK_VERSION, feed.url, about.category))
+      }),
+      2,
+      `${list.id} section check`,
+      async ({ entry, feed }) => {
+        const about = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+        if (!about) return
+        try {
+          checks.add(await checkSection(entry.host, entry.name, feed, about.category, model))
+        } catch (error) {
+          console.error(`${feed.url}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      },
+    )
     await forEachLimit(
       showing.filter((entry) => {
         const looked = icons.get(entry.host)
@@ -345,7 +369,7 @@ async function main(): Promise<void> {
         icons.add(await findIcon(entry.host, entry.site, month))
       },
     )
-    write(list, month, found, icons, (entry) => sectionsOf(entry, directories, sections))
+    write(list, month, found, icons, (entry) => sectionsOf(entry, directories, sections, checks))
   }
 }
 
@@ -672,8 +696,9 @@ function write(
         ]
       }
       // A site whose own category is another one is listed here by its sections about this one.
-      const [first, ...rest] = inCategory
-      return first === undefined ? [] : [siteOf(entry, first.feed, false, rest)]
+      const [first] = inCategory
+      // Its first section is its feed here, and stays among its sections so that its name shows.
+      return first === undefined ? [] : [siteOf(entry, first.feed, false, inCategory)]
     })
     return { id: category.id, name: category.names[list.namesIn] ?? category.names.en, sites: withoutTwins(sites) }
   }).filter((category) => category.sites.length > 0)
@@ -727,7 +752,17 @@ function feedsOf(site: ApiSite): string[] {
 /** What a site's feeds of sections are about, by category, and its main feed among them. */
 type SiteSections = { mainFeed: string | null; byCategory: Map<string, ApiSection[]> }
 
-function sectionsOf(entry: Entry, directories: JsonLines<'Directory'>, sections: JsonLines<'Section'>): SiteSections {
+/** Whether a section is filed under a subject other than its site's own: then it is checked. */
+function isElsewhere(entry: Entry, feedUrl: string, category: string): boolean {
+  return category !== 'general' && category !== OTHER && category !== entry.category && feedUrl !== entry.feed
+}
+
+function sectionsOf(
+  entry: Entry,
+  directories: JsonLines<'Directory'>,
+  sections: JsonLines<'Section'>,
+  checks: JsonLines<'Check'>,
+): SiteSections {
   const byCategory = new Map<string, ApiSection[]>()
   let mainFeed: string | null = null
   for (const feed of directories.get(entry.host)?.feeds ?? []) {
@@ -736,6 +771,12 @@ function sectionsOf(entry: Entry, directories: JsonLines<'Directory'>, sections:
     // The first feed about the site's own subject, or about all of it, is its main one.
     if (about.category === 'general' || about.category === entry.category) mainFeed ??= feed.url
     if (about.category === 'general' || feed.url === entry.feed) continue
+    if (
+      isElsewhere(entry, feed.url, about.category) &&
+      checks.get(checkKey(entry.host, model, SECTION_CHECK_VERSION, feed.url, about.category))?.fits !== true
+    ) {
+      continue
+    }
     const inCategory = byCategory.get(about.category) ?? []
     // Two feeds of one section ("Bourse" twice): the first is kept.
     if (!inCategory.some((one) => one.name.toLowerCase() === about.name.toLowerCase())) {
