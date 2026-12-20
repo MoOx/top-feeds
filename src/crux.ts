@@ -21,7 +21,7 @@ export type Candidate = {
   origin: string
   /** Its best rank across the list's sources, weighted. Lower is more visited. */
   rank: number
-  /** How many of the list's sources rank it: a site visited in several countries counts more. */
+  /** How many of the list's sources rank it, an area counted once: a site visited in several countries counts more. */
   presence: number
 }
 
@@ -50,9 +50,13 @@ function siteHost(origin: string): string {
 /** The sites of a catalog list, most visited first. */
 export async function candidates(list: CatalogList, month: string): Promise<Candidate[]> {
   const sites = new Map<string, Candidate>()
+  // The hosts already counted in each language area, or in each list without one.
+  const seenIn = new Map<string, Set<string>>()
   for (const source of list.sources) {
     const csv = await download(source.list, month)
-    const seenHere = new Set<string>()
+    const area = source.area ?? source.list
+    const seenHere = seenIn.get(area) ?? new Set<string>()
+    seenIn.set(area, seenHere)
     for (const line of csv.split('\n').slice(1)) {
       const [origin, rankText] = line.split(',')
       const rank = Number(rankText)

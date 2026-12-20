@@ -401,6 +401,11 @@ export type CruxSource = {
   weight: number
   /** Only says that sites already found are visited there too: it brings no site of its own. */
   presenceOnly?: boolean
+  /**
+   * The language area the list stands for: countries of one area count once in a site's
+   * presence, as a newspaper read in the United States and in Britain is not international.
+   */
+  area?: string
 }
 
 export type CatalogList = {
@@ -410,6 +415,12 @@ export type CatalogList = {
   /** The language category names are given in. */
   namesIn: string
   sources: CruxSource[]
+  /**
+   * The presence a site of Chrome's report needs to be listed: the worldwide list counts one,
+   * each language area where it is among the most visited one more. A site the other sources
+   * bring is not held to it.
+   */
+  minPresence?: number
 }
 
 /** A list for a language, read in the countries that speak it: [country, how deep, its weight]. */
@@ -474,6 +485,26 @@ export const GITHUB_PLACES: Record<string, string[]> = {
 /** The followers a developer needs on GitHub for their site to be read, by band, most followed first. */
 export const GITHUB_FOLLOWERS = ['>=2000', '800..1999', '400..799', '200..399', '120..199']
 
+/** The countries the worldwide catalog looks at, with their language area. */
+const GLOBAL_AREAS: Record<string, string> = {
+  us: 'en',
+  gb: 'en',
+  in: 'en',
+  ng: 'en',
+  ph: 'en',
+  mx: 'es',
+  es: 'es',
+  br: 'pt',
+  id: 'id',
+  jp: 'ja',
+  de: 'de',
+  fr: 'fr',
+  tr: 'tr',
+  kr: 'ko',
+  it: 'it',
+  eg: 'ar',
+}
+
 /** The ids of the languages are BCP 47 tags. */
 export const LISTS: Record<string, CatalogList> = {
   en: languageList('en', [
@@ -529,11 +560,17 @@ export const LISTS: Record<string, CatalogList> = {
     namesIn: 'en',
     sources: [
       { list: 'global', maxRank: 10_000, weight: 1 },
-      // The countries with the most people online: a site visited in many of them is international.
-      ...['us', 'in', 'br', 'id', 'jp', 'mx', 'de', 'gb', 'fr', 'tr', 'kr', 'es', 'it', 'ng', 'eg', 'ph'].map(
-        (country) => ({ list: `country/${country}`, maxRank: 10_000, weight: 1, presenceOnly: true }),
-      ),
+      // The countries with the most people online, by language area: a site visited in many is international.
+      ...Object.entries(GLOBAL_AREAS).map(([country, area]) => ({
+        list: `country/${country}`,
+        maxRank: 10_000,
+        weight: 1,
+        presenceOnly: true,
+        area,
+      })),
     ],
+    // Six language areas of eleven: a national site read by its diaspora in two or three stays out.
+    minPresence: 7,
   },
 }
 

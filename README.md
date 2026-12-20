@@ -12,7 +12,7 @@ vouch for, ordered by how much they are visited.
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | [`v1/index.json`](https://moox.github.io/top-feeds/v1/index.json)   | the catalogs there are, with their language, month and number of sites                   |
 | `v1/<language>.json`                                                | sites in a language, such as [`v1/fr.json`](https://moox.github.io/top-feeds/v1/fr.json) |
-| [`v1/global.json`](https://moox.github.io/top-feeds/v1/global.json) | the most visited sites worldwide, in any language                                        |
+| [`v1/global.json`](https://moox.github.io/top-feeds/v1/global.json) | international sites: among the most visited in six language areas or more, any language  |
 
 ```json
 {

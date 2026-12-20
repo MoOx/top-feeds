@@ -375,7 +375,8 @@ async function main(): Promise<void> {
 
 /** The sites of a list: the most visited, and those the other sources know in its language. */
 async function sitesOf(list: CatalogList, month: string): Promise<Site[]> {
-  const crux: Site[] = values['no-crux'] ? [] : await candidates(list, month)
+  const all: Site[] = values['no-crux'] ? [] : await candidates(list, month)
+  const crux = all.filter((site) => site.presence >= (list.minPresence ?? 0))
   const byHost = new Map(crux.map((site) => [site.host, site]))
   const sources = await knownSites(list, month)
   for (const known of sources.values()) {
