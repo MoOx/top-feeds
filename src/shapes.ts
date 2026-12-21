@@ -2,6 +2,7 @@ import type { Catalog, CatalogIndex } from './api.ts'
 import type {
   Check,
   CheckAnswer,
+  SectionCheckAnswer,
   Kind,
   KindAnswer,
   OllamaReply,
@@ -28,6 +29,7 @@ export type Shapes = {
   CatalogIndex: CatalogIndex
   Check: Check
   CheckAnswer: CheckAnswer
+  SectionCheckAnswer: SectionCheckAnswer
   Directory: Directory
   GitHubSearch: GitHubSearch
   HnSearch: HnSearch

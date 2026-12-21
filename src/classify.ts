@@ -43,6 +43,12 @@ export type VerdictAnswer = {
 
 export type CheckAnswer = { fits: boolean }
 
+/**
+ * What the titles are about, then weather, then the answer: said first, they keep the model from
+ * taking snow and floods for the climate, or the opening of a shop for a bargain.
+ */
+export type SectionCheckAnswer = { topic: string; weather: boolean; fits: boolean }
+
 export type VetAnswer = { piracy: boolean; gambling: boolean }
 
 export type KindName = 'publication' | 'organization' | 'shop' | 'service' | 'community'
@@ -122,21 +128,15 @@ async function settled(question: Promise<unknown>): Promise<void> {
 }
 
 /** Asks the model, held to the shape of the answer by its schema, and checks what comes back. */
-export async function ask<K extends 'VerdictAnswer' | 'CheckAnswer' | 'VetAnswer' | 'KindAnswer' | 'SectionAnswer'>(
-  model: string,
-  system: string,
-  user: string,
-  answer: K,
-): Promise<Shapes[K]> {
+export async function ask<
+  K extends 'VerdictAnswer' | 'CheckAnswer' | 'SectionCheckAnswer' | 'VetAnswer' | 'KindAnswer' | 'SectionAnswer',
+>(model: string, system: string, user: string, answer: K): Promise<Shapes[K]> {
   return paced(async () => askNow(model, system, user, answer))
 }
 
-async function askNow<K extends 'VerdictAnswer' | 'CheckAnswer' | 'VetAnswer' | 'KindAnswer' | 'SectionAnswer'>(
-  model: string,
-  system: string,
-  user: string,
-  answer: K,
-): Promise<Shapes[K]> {
+async function askNow<
+  K extends 'VerdictAnswer' | 'CheckAnswer' | 'SectionCheckAnswer' | 'VetAnswer' | 'KindAnswer' | 'SectionAnswer',
+>(model: string, system: string, user: string, answer: K): Promise<Shapes[K]> {
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -207,9 +207,13 @@ export async function check(site: Probe, category: string, model: string): Promi
 const SECTION_CHECK_SYSTEM = [
   'You check where a section of a large site belongs in the catalog of a news and feed reading app.',
   "Given the site's name, the feed of one of its sections (its title and latest titles) and a subject,",
-  'answer in JSON with "fits": true when most of the titles are about that subject, as it is described.',
+  'answer in JSON:',
+  '- topic: in a few words, what most of the titles are about.',
+  '- weather: true when the feed is a weather section: forecasts, snow, storms, floods, heat waves, road conditions.',
+  '- fits: true when that topic is the subject, as it is described, and the feed is not a weather section.',
   'False when the titles are about something else that only shares a word with it: building and real',
   'estate development is not software development, a training course is not programming.',
+  'Deals means offers to buy for less, product tests and buying guides: news of shops, prices or daily life is not deals.',
 ].join('\n')
 
 export const SECTION_CHECK_VERSION = createHash('sha256')
@@ -234,8 +238,15 @@ export async function checkSection(
     '',
     `Subject: ${about}`,
   ].join('\n')
-  const answer = await ask(model, SECTION_CHECK_SYSTEM, user, 'CheckAnswer')
-  return { host, model, prompt: SECTION_CHECK_VERSION, feedUrl: feed.url, category, fits: answer.fits }
+  const answer = await ask(model, SECTION_CHECK_SYSTEM, user, 'SectionCheckAnswer')
+  return {
+    host,
+    model,
+    prompt: SECTION_CHECK_VERSION,
+    feedUrl: feed.url,
+    category,
+    fits: answer.fits && !answer.weather,
+  }
 }
 
 /**

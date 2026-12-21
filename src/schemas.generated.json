@@ -225,6 +225,26 @@
       "fits"
     ]
   },
+  "SectionCheckAnswer": {
+    "type": "object",
+    "properties": {
+      "topic": {
+        "type": "string"
+      },
+      "weather": {
+        "type": "boolean"
+      },
+      "fits": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "topic",
+      "weather",
+      "fits"
+    ],
+    "description": "What the titles are about, then weather, then the answer: said first, they keep the model from taking snow and floods for the climate, or the opening of a shop for a bargain."
+  },
   "Directory": {
     "type": "object",
     "properties": {

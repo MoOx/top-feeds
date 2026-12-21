@@ -325,7 +325,7 @@ async function main(): Promise<void> {
       (directories.get(entry.host)?.feeds ?? []).map((feed) => ({ entry, feed })),
     )
     await forEachLimit(
-      feeds.filter(({ entry, feed }) => !sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))),
+      feeds.filter(({ entry, feed }) => !subjectOf(sections, entry.host, feed.url)),
       2,
       `${list.id} section`,
       async ({ entry, feed }) => {
@@ -338,18 +338,18 @@ async function main(): Promise<void> {
     )
     // A section filed under another subject than its site's is looked at again: words mislead.
     const elsewhere = feeds.filter(({ entry, feed }) => {
-      const about = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+      const about = subjectOf(sections, entry.host, feed.url)
       return about !== undefined && isElsewhere(entry, feed.url, about.category)
     })
     await forEachLimit(
       elsewhere.filter(({ entry, feed }) => {
-        const about = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+        const about = subjectOf(sections, entry.host, feed.url)
         return about && !checks.get(checkKey(entry.host, model, SECTION_CHECK_VERSION, feed.url, about.category))
       }),
       2,
       `${list.id} section check`,
       async ({ entry, feed }) => {
-        const about = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+        const about = subjectOf(sections, entry.host, feed.url)
         if (!about) return
         try {
           checks.add(await checkSection(entry.host, entry.name, feed, about.category, model))
@@ -425,7 +425,7 @@ function earlierProbes(month: string): Map<string, Probe> {
  * Answers to earlier wordings of the instructions, still taken: asking thousands of sites again
  * for each change of the categories takes hours. Their categories, as they are called now.
  */
-const EARLIER_PROMPTS: Record<string, Record<string, string>> = {}
+const EARLIER_PROMPTS: Record<string, Record<string, string>> = { c92e6e88: {} }
 
 function verdictOf(verdicts: JsonLines<'Verdict'>, host: string, feedUrl: string): Verdict | undefined {
   const current = verdicts.get(verdictKey(host, model, PROMPT_VERSION, feedUrl))
@@ -442,7 +442,7 @@ function verdictKey(host: string, asked: string, prompt: string | undefined, fee
 }
 
 /** Second looks given under earlier categories, for the categories whose description has not changed since. */
-const EARLIER_CHECKS: Record<string, string[]> = {}
+const EARLIER_CHECKS: Record<string, string[]> = { d941875f: ['deals'] }
 
 function checkOf(checks: JsonLines<'Check'>, host: string, feed: string, category: string): Check | undefined {
   const current = checks.get(checkKey(host, model, CHECK_VERSION, feed, category))
@@ -451,6 +451,19 @@ function checkOf(checks: JsonLines<'Check'>, host: string, feed: string, categor
     if (changed.includes(category)) continue
     const earlier = checks.get(checkKey(host, model, prompt, feed, category))
     if (earlier) return earlier
+  }
+  return undefined
+}
+
+/** Sections sorted under earlier categories, still taken unless filed under one described anew since. */
+const EARLIER_SECTIONS: Record<string, string[]> = { e7d773e9: ['deals'] }
+
+function subjectOf(sections: JsonLines<'Section'>, host: string, feedUrl: string): Section | undefined {
+  const current = sections.get(sectionKey(host, model, SECTION_VERSION, feedUrl))
+  if (current) return current
+  for (const [prompt, changed] of Object.entries(EARLIER_SECTIONS)) {
+    const earlier = sections.get(sectionKey(host, model, prompt, feedUrl))
+    if (earlier && !changed.includes(earlier.category)) return earlier
   }
   return undefined
 }
@@ -767,7 +780,7 @@ function sectionsOf(
   const byCategory = new Map<string, ApiSection[]>()
   let mainFeed: string | null = null
   for (const feed of directories.get(entry.host)?.feeds ?? []) {
-    const about: Section | undefined = sections.get(sectionKey(entry.host, model, SECTION_VERSION, feed.url))
+    const about: Section | undefined = subjectOf(sections, entry.host, feed.url)
     if (!about || about.category === OTHER) continue
     // The first feed about the site's own subject, or about all of it, is its main one.
     if (about.category === 'general' || about.category === entry.category) mainFeed ??= feed.url

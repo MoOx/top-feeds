@@ -370,7 +370,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: 'deals',
-    about: 'deals, discounts, product tests and buying guides, consumer rights',
+    about: 'deals, discounts, product tests and buying guides',
     names: {
       en: 'Deals',
       fr: 'Bons plans',
