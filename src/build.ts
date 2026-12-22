@@ -574,15 +574,26 @@ function collect(
       a.host.localeCompare(b.host),
     ),
   )
-  // Several addresses can lead to one site, or to one feed: the most visited stands for them.
+  // Several addresses can lead to one site, or to one feed: the one they lead to stands for them
+  // (huffpost.com, not huffingtonpost.com that redirects to it), else the most visited.
   const seen = new Set<string>()
-  const ranked = sorted.filter(({ site, feed }) => {
-    const keys = [site, feed].map((url) => url.replaceAll(/^https?:\/\/(?:www\.)?|[?#].*$/gu, '').replace(/\/+$/u, ''))
-    const known = keys.some((key) => seen.has(key))
+  const kept = new Set<Entry>()
+  for (const entry of sorted.toSorted((x, y) => ownAddresses(y) - ownAddresses(x))) {
+    const keys = [entry.site, entry.feed].map((url) =>
+      url.replaceAll(/^https?:\/\/(?:www\.)?|[?#].*$/gu, '').replace(/\/+$/u, ''),
+    )
+    if (!keys.some((key) => seen.has(key))) kept.add(entry)
     for (const key of keys) seen.add(key)
-    return !known
-  })
+  }
+  const ranked = sorted.filter((entry) => kept.has(entry))
   return { funnel, ranked, rejected }
+}
+
+/** How much of a site is at its own host: its page counts more than its feed, often served elsewhere. */
+function ownAddresses({ host, site, feed }: Entry): number {
+  const isOwn = (url: string): boolean => new URL(url).hostname.replace(/^www\./u, '') === host
+  const isHome = isOwn(site) && new URL(site).pathname === '/'
+  return (isHome ? 2 : 0) + (isOwn(feed) ? 1 : 0)
 }
 
 /**
