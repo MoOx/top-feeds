@@ -539,22 +539,33 @@ async function fromCitations(list: CatalogList, month: string, add: (known: Know
   const path = join(API_DIR, `${list.id}.json`)
   if (!existsSync(path)) return
   const catalog = parse('Catalog', JSON.parse(readFileSync(path, 'utf8')))
-  const seeds = new Map<string, { feed: string; categories: Set<string> }>()
+  const seeds = new Map<string, { origin: string; feed: string | undefined; categories: Set<string> }>()
   for (const category of catalog.categories) {
     for (const site of category.sites) {
       const host = hostOfUrl(site.site)
-      if (host === null || site.feed === undefined) continue
-      const seed = seeds.get(host) ?? { feed: site.feed, categories: new Set<string>() }
+      if (host === null) continue
+      const seed = seeds.get(host) ?? {
+        origin: new URL(site.site).origin,
+        feed: site.feed,
+        categories: new Set<string>(),
+      }
       seed.categories.add(category.id)
       seeds.set(host, seed)
     }
   }
+  // A site already in the catalog stays a candidate, read and checked again like any other: one that only
+  // citations brought would else leave at the next build, since what is known is not counted as cited.
+  for (const [host, { origin }] of seeds) {
+    add({ host, origin, from: ['catalog'], publication: false, links: 0, shared: 0 })
+  }
   const cited = new Map<string, { origin: string; by: Set<string>; categories: Set<string> }>()
   await forEachLimit([...seeds], 8, `${list.id} citations`, async ([host, seed]) => {
+    const { feed } = seed
+    if (feed === undefined) return
     let xml = ''
     try {
       xml = await cached(month, `cited-${host}.xml`, async () => {
-        const response = await fetchText(seed.feed, FEED_ACCEPT)
+        const response = await fetchText(feed, FEED_ACCEPT)
         return response.text
       })
     } catch {
