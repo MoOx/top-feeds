@@ -355,20 +355,28 @@
               copy.textContent = t.copied
               setTimeout(() => (copy.textContent = t.copy), 1500)
             }
-            const detail = site.language
-              ? `${host} · ${languageName(site.language, document.documentElement.lang)}`
-              : host
+            // Listed here by one of its sections: said under its name, since its feed is what is copied.
+            const own = (site.sections ?? []).find((section) => section.feed === site.feed)
+            const language = site.language && languageName(site.language, document.documentElement.lang)
+            const detail = [own?.name, host, language].filter(Boolean).join(' · ')
             const icon = el('img', { alt: '', loading: 'lazy', width: 32, height: 32 })
             icon.onerror = () => (icon.style.visibility = 'hidden')
             if (site.icon) icon.src = site.icon
             else icon.style.visibility = 'hidden'
             // A section's feed is copied by a tap on its name.
-            const chips = (site.sections ?? []).map((section) => {
-              const chip = el('button', { type: 'button', textContent: section.name, title: section.feed })
+            const others = (site.sections ?? []).filter((section) => section !== own)
+            const chips = others.map((section) => {
+              const label = `⧉ ${section.name}`
+              const chip = el('button', {
+                type: 'button',
+                textContent: label,
+                title: section.feed,
+                ariaLabel: `${t.copy}: ${section.name}`,
+              })
               chip.onclick = async () => {
                 await navigator.clipboard.writeText(section.feed)
-                chip.textContent = `✓ ${section.name}`
-                setTimeout(() => (chip.textContent = section.name), 1500)
+                chip.textContent = `✓ ${t.copied}`
+                setTimeout(() => (chip.textContent = label), 1500)
               }
               return chip
             })
@@ -388,15 +396,29 @@
         )
       }
 
+      /** A site found by name, once, with its sections of every category it is listed in. */
+      function wholeSite(listings) {
+        const sections = [
+          ...new Map(listings.flatMap((site) => site.sections ?? []).map((item) => [item.feed, item])).values(),
+        ]
+        // The feed of the whole site, when a category lists it by that one rather than by a section.
+        const main = listings.find((site) => !sections.some(({ feed }) => feed === site.feed)) ?? listings[0]
+        return { ...main, ...(sections.length > 0 ? { sections } : {}) }
+      }
+
       function show() {
         const query = plain($('search').value.trim())
         const category = catalog.categories.find(({ id }) => id === location.hash.split('/')[1])
         if (query) {
           const found = new Map()
           for (const { sites } of catalog.categories)
-            for (const site of sites) if (plain(`${site.name} ${site.site}`).includes(query)) found.set(site.site, site)
+            for (const site of sites)
+              if (plain(`${site.name} ${site.site}`).includes(query))
+                found.set(site.site, [...(found.get(site.site) ?? []), site])
           $('main').replaceChildren(
-            found.size ? siteList([...found.values()]) : el('p', { className: 'note', textContent: t.none }),
+            found.size
+              ? siteList([...found.values()].map(wholeSite))
+              : el('p', { className: 'note', textContent: t.none }),
           )
         } else if (category) {
           $('main').replaceChildren(
