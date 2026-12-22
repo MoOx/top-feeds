@@ -383,8 +383,8 @@
         const [search, back, copy, copied, none, sites, source] = TEXT[id]
         return { search, back, copy, copied, none, sites, source, more: MORE[id], main: MAIN[id] }
       }
-      const CLIPBOARD =
-        '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>'
+      const COPY =
+        '<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5"/>'
       const CHECK = '<path d="m5 13 4 4L19 7"/>'
       const $ = (id) => document.getElementById(id)
       const drawn = (paths) => {
@@ -422,7 +422,7 @@
 
       /** A button that copies a feed's address, its icon a check for a moment once done. */
       function copyButton(name, feed, ...label) {
-        const icon = drawn(CLIPBOARD)
+        const icon = drawn(COPY)
         const button = el('button', { type: 'button', className: 'copy', title: feed }, ...label, icon)
         button.ariaLabel = `${t.copy}: ${name}`
         button.onclick = async () => {
@@ -430,7 +430,7 @@
           icon.innerHTML = CHECK
           button.ariaLabel = t.copied
           setTimeout(() => {
-            icon.innerHTML = CLIPBOARD
+            icon.innerHTML = COPY
             button.ariaLabel = `${t.copy}: ${name}`
           }, 1500)
         }
@@ -441,7 +441,7 @@
       function feedsMenu(name, feeds) {
         const chevron = drawn('<path d="m5 9 7 7 7-7"/>')
         chevron.classList.add('chevron')
-        const summary = el('summary', { className: 'copy' }, chevron, drawn(CLIPBOARD))
+        const summary = el('summary', { className: 'copy' }, chevron, drawn(COPY))
         summary.ariaLabel = `${t.copy}: ${name}`
         return el(
           'details',
