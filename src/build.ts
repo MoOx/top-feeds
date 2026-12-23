@@ -941,9 +941,12 @@ function report(
 }
 
 // Node's fetch can lose an HTTP/2 connection without handing the error to the request: the
-// request still ends through its timeout, so one bad server must not stop thousands of reads.
+// request still ends through its timeout, so one bad server, or the network lost for a while,
+// must not stop thousands of reads.
+const NETWORK_ERROR =
+  /^(?:UND_ERR|ERR_HTTP2|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|EHOST|ENET|ENOTCONN|EADDRNOTAVAIL)/u
 process.on('uncaughtException', (error: Error & { code?: string }) => {
-  if (!/^(?:UND_ERR|ERR_HTTP2|ECONNRESET|EPIPE|ETIMEDOUT)/u.test(error.code ?? '')) throw error
+  if (!NETWORK_ERROR.test(error.code ?? '')) throw error
   console.error(`network: ${error.message}`)
 })
 
