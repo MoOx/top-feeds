@@ -36,15 +36,16 @@ vouch for, ordered by how much they are visited.
 }
 ```
 
-| Field      | Content                                                                                                                                                                          |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`     | the publication's name                                                                                                                                                           |
-| `site`     | its home page                                                                                                                                                                    |
-| `feed`     | its RSS or Atom feed, checked to have published in the last 90 days                                                                                                              |
-| `sitemap`  | for a site without a feed, in place of `feed`: its sitemap for news, which lists the articles of its last two days with their titles and dates                                   |
-| `sections` | optional: feeds of the site's sections about the category, each a `name` ("Golf") and a `feed`. A site is listed once in a category, and may be in several through its sections  |
-| `icon`     | optional: the icon it gives phones' home screens, else the largest it declares, else `/favicon.ico`, checked to answer an image. Size and format vary: draw it in a fixed square |
-| `language` | only in `global.json`, where the catalog's `language` is null                                                                                                                    |
+| Field      | Content                                                                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | the publication's name                                                                                                                                                                                           |
+| `site`     | its home page                                                                                                                                                                                                    |
+| `feed`     | its RSS or Atom feed, checked to have published in the last 90 days                                                                                                                                              |
+| `sitemap`  | for a site without a feed, in place of `feed`: its sitemap for news, which lists the articles of its last two days with their titles and dates                                                                   |
+| `complete` | optional, for a site with sections: `true` when its feed or sitemap lists everything its sections publish, so that following it is enough, `false` when it is only a selection. Absent when it could not be told |
+| `sections` | optional: feeds of the site's sections about the category, each a `name` ("Golf") and a `feed`. A site is listed once in a category, and may be in several through its sections                                  |
+| `icon`     | optional: the icon it gives phones' home screens, else the largest it declares, else `/favicon.ico`, checked to answer an image. Size and format vary: draw it in a fixed square                                 |
+| `language` | only in `global.json`, where the catalog's `language` is null                                                                                                                                                    |
 
 Categories hold every site found, best first: take the first 10 for a short list. A category
 without a site is left out of a catalog. Category ids are the same in every catalog,
@@ -111,12 +112,16 @@ code: the few corrections made by hand are in `overrides.json`.
 8. **Sections**: a site that lists its feeds on a page of its own, linked from its home page
    as "RSS" or kept at an address such as `/rss`, has each feed of that page that published in
    the last 90 days sorted into a category by the model. A site is then listed in each category
-   with its sections about it, and a feed found there replaces a sitemap for news. A large site
+   with its sections about it, and a feed found there replaces a sitemap for news, unless it
+   holds less of the site. A large site
    (in the 10,000 most visited, or named by a source) without such a page has the sections of
    its menu tried at the addresses its main feed suggests (`/sport/rss.xml` for `/rss.xml`).
-9. **Twins**: one publication reached at two addresses (a second domain, a subdomain for its
-   videos) is listed once per category, at the better place.
-10. **Icon**: read from the home page of each site shown.
+9. **Complete or not**: the recent articles of a site's sections are looked for in its main
+   feed, over the time that feed spans. With 90% of them or more it is said to be complete, else
+   a selection. Under 8 articles to compare, nothing is said. No model is asked.
+10. **Twins**: one publication reached at two addresses (a second domain, a subdomain for its
+    videos) is listed once per category, at the better place.
+11. **Icon**: read from the home page of each site shown.
 
 A small model makes mistakes: some sites are in the wrong category, missing, or should not
 be there. Being listed is not an endorsement.

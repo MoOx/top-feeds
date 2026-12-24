@@ -49,6 +49,10 @@
           "type": "string",
           "description": "For a site without a feed: its sitemap for news, in the format search engines read, which lists every article of its last two days with its title and its date."
         },
+        "complete": {
+          "type": "boolean",
+          "description": "For a site with sections: true when its feed or sitemap lists everything its sections publish, so that following it is enough; false when it is a selection, and its sections are to be followed too to miss nothing. Absent when it could not be told, or when `feed` is itself one of `sections`."
+        },
         "sections": {
           "type": "array",
           "items": {

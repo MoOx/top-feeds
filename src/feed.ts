@@ -9,6 +9,9 @@ export const USER_AGENT =
 
 const TIMEOUT_MS = 12_000
 
+export const FEED_ACCEPT =
+  'application/atom+xml,application/rss+xml,application/rdf+xml,application/xml;q=0.9,text/xml;q=0.9,*/*;q=0.5'
+
 const FEED_TYPES = new Set([
   'application/rss+xml',
   'application/atom+xml',
@@ -90,9 +93,23 @@ function resolve(href: string | null | undefined, base: string): string | null {
   return url && /^https?:$/u.test(url.protocol) ? url.href.replace(/#.*$/u, '') : null
 }
 
+/** A feed with all its articles, or null when it cannot be read. */
+export async function readItems(url: string): Promise<ParsedFeed | null> {
+  try {
+    const page = await fetchText(url, FEED_ACCEPT)
+    return parseFeed(page.text)
+  } catch {
+    return null
+  }
+}
+
 type Node = Record<string, unknown>
 
-export type ParsedFeed = { title: string; language: string | null; items: { title: string; at: number | null }[] }
+export type ParsedFeed = {
+  title: string
+  language: string | null
+  items: { url: string; title: string; at: number | null }[]
+}
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -115,6 +132,7 @@ export function parseFeed(xml: string): ParsedFeed | null {
   // RSS 1.0 lists its items beside the channel, RSS 2.0 inside it.
   const items = list(root['entry'] ?? root['item'] ?? rdf?.['item'])
     .map((item) => ({
+      url: linkOf(item),
       title: plain(text(item['title'])),
       at: date(text(item['pubDate']) || text(item['dc:date']) || text(item['published']) || text(item['updated'])),
     }))
@@ -122,6 +140,15 @@ export function parseFeed(xml: string): ParsedFeed | null {
   if (items.length === 0) return null
   const language = text(root['language']) || text(root['dc:language']) || text(root['@_xml:lang']) || null
   return { title: plain(text(root['title'])), language, items }
+}
+
+/** An article's address: RSS writes it as text, Atom in an attribute, among other links; some feeds only have it as the id. */
+function linkOf(item: Node): string {
+  const written = text(item['link'])
+  if (written !== '') return written
+  const links = list(item['link'])
+  const own = links.find((link) => (link['@_rel'] ?? 'alternate') === 'alternate') ?? links[0]
+  return text(own?.['@_href']) || text(item['guid']) || text(item['id'])
 }
 
 /** An element's text, whether the parser gave a string or a node with attributes. */

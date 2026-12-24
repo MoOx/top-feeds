@@ -33,6 +33,8 @@ import {
   OTHER,
 } from './config.ts'
 import type { CatalogList } from './config.ts'
+import { isComplete, measureCoverage } from './coverage.ts'
+import type { Coverage } from './coverage.ts'
 import { candidates, previousMonth } from './crux.ts'
 import type { Candidate } from './crux.ts'
 import { domainOf, findDirectory } from './directory.ts'
@@ -154,6 +156,8 @@ async function main(): Promise<void> {
   const sections = new JsonLines('Section', join(CACHE_DIR, 'section.jsonl'), (s) =>
     sectionKey(s.host, s.model, s.prompt, s.feedUrl),
   )
+  // What a main feed holds of its sections is measured again each month: a site can change its feeds.
+  const coverages = new JsonLines('Coverage', join(dir, 'coverage.jsonl'), (c) => coverageKey(c.host, c.feed))
   const kinds = new JsonLines('Kind', join(CACHE_DIR, 'kind.jsonl'), (k) =>
     verdictKey(k.host, k.model, k.prompt, k.feedUrl),
   )
@@ -369,7 +373,21 @@ async function main(): Promise<void> {
         icons.add(await findIcon(entry.host, entry.site, month))
       },
     )
-    write(list, month, found, icons, (entry) => sectionsOf(entry, directories, sections, checks))
+    const sectionsFor = (entry: Entry): SiteSections => sectionsOf(entry, directories, sections, checks)
+    await forEachLimit(
+      showing
+        .map((entry) => ({ entry, mains: mainsOf(entry, sectionsFor(entry)), feeds: sectionFeeds(sectionsFor(entry)) }))
+        .filter(({ entry, mains, feeds: own }) => {
+          const measured = mains.every(({ url }) => coverages.get(coverageKey(entry.host, url)))
+          return own.length > 0 && !measured
+        }),
+      12,
+      `${list.id} coverage`,
+      async ({ entry, mains, feeds: own }) => {
+        for (const coverage of await measureCoverage(entry.host, mains, own, entry.language)) coverages.add(coverage)
+      },
+    )
+    write(list, month, found, icons, sectionsFor, coverages)
   }
 }
 
@@ -687,16 +705,24 @@ function write(
   { funnel, ranked, rejected }: Found,
   icons: JsonLines<'Icon'>,
   sectionsFor: (entry: Entry) => SiteSections,
+  coverages: JsonLines<'Coverage'>,
 ): void {
   funnel['checked in their category'] = ranked.filter((entry) => entry.check !== null).length
   funnel['confirmed in their category'] = ranked.filter((entry) => entry.check === true).length
   const confirmed = ranked.filter((entry) => entry.check === true)
   const found = new Map(confirmed.map((entry) => [entry, sectionsFor(entry)]))
   funnel['with feeds of sections'] = [...found.values()].filter((sections) => sections.byCategory.size > 0).length
-  const siteOf = (entry: Entry, feed: string, isSitemap: boolean, sections: ApiSection[]): ApiSite => ({
+  const siteOf = (
+    entry: Entry,
+    feed: string,
+    isSitemap: boolean,
+    sections: ApiSection[],
+    complete?: boolean,
+  ): ApiSite => ({
     name: entry.name,
     site: entry.site,
     ...(isSitemap ? { sitemap: feed } : { feed }),
+    ...(complete === undefined ? {} : { complete }),
     ...(sections.length > 0 ? { sections } : {}),
     ...iconOf(icons, entry.host),
     ...(list.language ? {} : { language: entry.language }),
@@ -709,14 +735,14 @@ function write(
       }
       const inCategory = byCategory.get(category.id) ?? []
       if (entry.category === category.id) {
-        // A feed found on its page of feeds is worth more than a sitemap: it gives each article's text.
-        const feed = entry.sitemap && mainFeed ? mainFeed : entry.feed
+        const chosen = chosenMain(entry, mainFeed, coverages)
         return [
           siteOf(
             entry,
-            feed,
-            entry.sitemap && !mainFeed,
-            inCategory.filter((one) => one.feed !== feed),
+            chosen.url,
+            chosen.sitemap,
+            inCategory.filter((one) => one.feed !== chosen.url),
+            byCategory.size > 0 ? isComplete(coverages.get(coverageKey(entry.host, chosen.url))) : undefined,
           ),
         ]
       }
@@ -776,6 +802,40 @@ function feedsOf(site: ApiSite): string[] {
 
 /** What a site's feeds of sections are about, by category, and its main feed among them. */
 type SiteSections = { mainFeed: string | null; byCategory: Map<string, ApiSection[]> }
+
+type Main = { url: string; sitemap: boolean }
+
+/** The addresses that can stand for a whole site: its own, and for a sitemap the feed found on its page of feeds. */
+function mainsOf(entry: Entry, { mainFeed }: SiteSections): Main[] {
+  const own = { url: entry.feed, sitemap: entry.sitemap }
+  return entry.sitemap && mainFeed ? [{ url: mainFeed, sitemap: false }, own] : [own]
+}
+
+/**
+ * A feed found on its page of feeds is worth more than a sitemap, since it gives each article's
+ * text, unless it leaves out more of the site: it is then the front page, or one section.
+ */
+function chosenMain(entry: Entry, mainFeed: string | null, coverages: JsonLines<'Coverage'>): Main {
+  const own = { url: entry.feed, sitemap: entry.sitemap }
+  if (!entry.sitemap || !mainFeed) return own
+  const feed = coverages.get(coverageKey(entry.host, mainFeed))
+  const sitemap = coverages.get(coverageKey(entry.host, entry.feed))
+  const isLess = isComplete(feed) === false && sitemap !== undefined && shareOf(sitemap) > shareOf(feed)
+  return isLess ? own : { url: mainFeed, sitemap: false }
+}
+
+function shareOf(coverage: Coverage | undefined): number {
+  return coverage && coverage.compared > 0 ? coverage.found / coverage.compared : 0
+}
+
+function coverageKey(host: string, feed: string): string {
+  return `${host} ${feed}`
+}
+
+/** The feeds of a site's sections, of every category, each once. */
+function sectionFeeds({ byCategory }: SiteSections): string[] {
+  return [...new Set([...byCategory.values()].flat().map((one) => one.feed))]
+}
 
 /** Whether a section is filed under a subject other than its site's own: then it is checked. */
 function isElsewhere(entry: Entry, feedUrl: string, category: string): boolean {

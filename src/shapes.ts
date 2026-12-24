@@ -13,6 +13,7 @@ import type {
   VetAnswer,
   Vetting,
 } from './classify.ts'
+import type { Coverage } from './coverage.ts'
 import type { Directory } from './directory.ts'
 import type { Icon } from './icon.ts'
 import type { Overrides } from './overrides.ts'
@@ -29,6 +30,7 @@ export type Shapes = {
   CatalogIndex: CatalogIndex
   Check: Check
   CheckAnswer: CheckAnswer
+  Coverage: Coverage
   SectionCheckAnswer: SectionCheckAnswer
   Directory: Directory
   GitHubSearch: GitHubSearch

@@ -80,6 +80,10 @@
                     "type": "string",
                     "description": "For a site without a feed: its sitemap for news, in the format search engines read, which lists every article of its last two days with its title and its date."
                   },
+                  "complete": {
+                    "type": "boolean",
+                    "description": "For a site with sections: true when its feed or sitemap lists everything its sections publish, so that following it is enough; false when it is a selection, and its sections are to be followed too to miss nothing. Absent when it could not be told, or when `feed` is itself one of `sections`."
+                  },
                   "sections": {
                     "type": "array",
                     "items": {
@@ -224,6 +228,38 @@
     "required": [
       "fits"
     ]
+  },
+  "Coverage": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "feed": {
+        "type": "string",
+        "description": "The main feed measured, or the sitemap for news in its place."
+      },
+      "sections": {
+        "type": "number",
+        "description": "How many of the sections' feeds could be read."
+      },
+      "compared": {
+        "type": "number",
+        "description": "The sections' articles published within the time the main feed spans."
+      },
+      "found": {
+        "type": "number",
+        "description": "Those of them the main feed lists."
+      }
+    },
+    "required": [
+      "host",
+      "feed",
+      "sections",
+      "compared",
+      "found"
+    ],
+    "description": "Whether a site's main feed holds what the feeds of its sections publish. On some sites it lists every article, on others only a selection for the front page: following it alone then misses most of the site. No model is asked: the articles of the sections are looked for in the main feed."
   },
   "SectionCheckAnswer": {
     "type": "object",

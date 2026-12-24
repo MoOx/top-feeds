@@ -3,7 +3,7 @@ import { Resolver } from 'node:dns/promises'
 import { parseHTML } from 'linkedom'
 
 import { ACTIVE_DAYS, LONGEST_ACTIVE_DAYS, RETRY_MONTHS } from './config.ts'
-import { feedLinks, fetchText, parseFeed, usualFeedUrls } from './feed.ts'
+import { FEED_ACCEPT, feedLinks, fetchText, parseFeed, usualFeedUrls } from './feed.ts'
 import { declaredNewsSitemaps, readNewsSitemap } from './sitemap.ts'
 
 /**
@@ -42,8 +42,6 @@ export type Probe = {
 export type Screening = { host: string; verdict: 'ok' | 'blocked' | 'unresolved' | 'unknown' }
 
 const PAGE_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-const FEED_ACCEPT =
-  'application/atom+xml,application/rss+xml,application/rdf+xml,application/xml;q=0.9,text/xml;q=0.9,*/*;q=0.5'
 const KEPT_ITEMS = 12
 
 /**

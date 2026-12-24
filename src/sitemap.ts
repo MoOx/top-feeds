@@ -70,7 +70,21 @@ export async function readNewsSitemap(
   return first
 }
 
-type Article = { title: string; at: number; language: string | null }
+type Article = { url: string; title: string; at: number; language: string | null }
+
+/** How many sitemaps of an index are read for all its articles, the first and the last: the same as feeed. */
+const READ_AT_EACH_END = 4
+
+/** Every article a sitemap for news lists, or an index of them. */
+export async function sitemapArticles(address: string): Promise<Article[]> {
+  const doc = await readXml(address)
+  const index = isNode(doc) ? nodeOf(doc['sitemapindex']) : undefined
+  if (!index) return articlesOf(doc)
+  const children = list(index['sitemap']).map((child) => text(child['loc']))
+  const read = new Set([...children.slice(0, READ_AT_EACH_END), ...children.slice(-READ_AT_EACH_END)])
+  const found = await Promise.all([...read].map(async (child) => articlesOf(await readXml(child))))
+  return found.flat()
+}
 
 /** A sitemap's articles, or those of the first sitemaps it lists when it is an index of them. */
 async function articles(address: string, depth: number): Promise<Article[]> {
@@ -85,6 +99,11 @@ async function articles(address: string, depth: number): Promise<Article[]> {
     }
     return []
   }
+  return articlesOf(doc)
+}
+
+function articlesOf(doc: unknown): Article[] {
+  if (!isNode(doc)) return []
   return list(nodeOf(doc['urlset'])?.['url']).flatMap((url): Article[] => {
     const news = nodeOf(url['news'])
     if (!news) return []
@@ -92,7 +111,7 @@ async function articles(address: string, depth: number): Promise<Article[]> {
     const at = Date.parse(text(news['publication_date']))
     if (title === '' || Number.isNaN(at)) return []
     const language = text(nodeOf(news['publication'])?.['language']).toLowerCase()
-    return [{ title, at, language: language === '' ? null : language }]
+    return [{ url: text(url['loc']), title, at, language: language === '' ? null : language }]
   })
 }
 

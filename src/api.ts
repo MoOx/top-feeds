@@ -52,6 +52,13 @@ export type Site = {
    */
   sitemap?: string
   /**
+   * For a site with sections: true when its feed or sitemap lists everything its sections
+   * publish, so that following it is enough; false when it is a selection, and its sections are
+   * to be followed too to miss nothing. Absent when it could not be told, or when `feed` is
+   * itself one of `sections`.
+   */
+  complete?: boolean
+  /**
    * Feeds of the site's sections about this category, for a site that keeps one per section:
    * "Golf" and "Basket" under a newspaper in Sports. A site is listed once in a category, and
    * may be in several categories through its sections: listed for them only, its feed is the
