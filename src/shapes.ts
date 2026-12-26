@@ -17,6 +17,7 @@ import type { Coverage } from './coverage.ts'
 import type { Directory } from './directory.ts'
 import type { Icon } from './icon.ts'
 import type { Overrides } from './overrides.ts'
+import type { Places } from './places.ts'
 import type { Probe, Screening, Signal } from './probe.ts'
 import type { GitHubSearch, HnSearch } from './sources.ts'
 
@@ -40,6 +41,7 @@ export type Shapes = {
   KindAnswer: KindAnswer
   OllamaReply: OllamaReply
   Overrides: Overrides
+  Places: Places
   Probe: Probe
   Screening: Screening
   Section: Section

@@ -45,7 +45,12 @@ vouch for, ordered by how much they are visited.
 | `complete` | optional, for a site with sections: `true` when its feed or sitemap lists everything its sections publish, so that following it is enough, `false` when it is only a selection. Absent when it could not be told |
 | `sections` | optional: feeds of the site's sections about the category, each a `name` ("Golf") and a `feed`. A site is listed once in a category, and may be in several through its sections                                  |
 | `icon`     | optional: the icon it gives phones' home screens, else the largest it declares, else `/favicon.ico`, checked to answer an image. Size and format vary: draw it in a fixed square                                 |
+| `country`  | optional: the country it comes from, not those it is read in, as an ISO 3166-1 alpha-2 code ("CA"). Absent when in doubt                                                                                         |
 | `language` | only in `global.json`, where the catalog's `language` is null                                                                                                                                                    |
+
+In `index.json`, the catalog of a language also has `countries`, when known: the countries its
+sites come from and how many `sites` each has, the most first. A site counts once there, whatever
+its categories. With both, an app can show the press of its reader's country first.
 
 Categories hold every site found, best first: take the first 10 for a short list. A category
 without a site is left out of a catalog. Category ids are the same in every catalog,
@@ -127,6 +132,13 @@ code: the few corrections made by hand are in `overrides.json`.
 10. **Twins**: one publication reached at two addresses (a second domain, a subdomain for its
     videos) is listed once per category, at the better place.
 11. **Icon**: read from the home page of each site shown.
+12. **Country**: the one [Wikidata](https://www.wikidata.org) gives the site's owner (its country,
+    where it was first published, its seat), else the national domain, else the country where
+    Chrome's report ranks the site ten times better than in any other the catalogs read, when none
+    of the 200 others ranks it better still. A domain counts when nine in ten of the sites Wikidata
+    knows under it are from its country (`.ca` does, `.tv` does not), and the ranks of a country
+    count in a catalog when they are right for its sites whose country is known. When the clues
+    disagree, no country is given.
 
 A small model makes mistakes: some sites are in the wrong category, missing, or should not
 be there. Being listed is not an endorsement.
@@ -156,6 +168,7 @@ Needs Node 24 or later, and [Ollama](https://ollama.com) with `ollama pull qwen3
 npm install
 npm run build            # every catalog
 npm run build -- fr      # one catalog
+npm run countries        # only the countries of the sites, in the files already built
 ```
 
 Options: `--top 50` (sites per category at most, all by default), `--limit 200` (first sites only, for a quick try),

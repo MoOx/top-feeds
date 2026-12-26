@@ -109,6 +109,10 @@
                     "type": "string",
                     "description": "The icon it gives phones' home screens, else the largest one it declares, else \"/favicon.ico\", checked to answer an image. Size and format vary: draw it in a fixed square."
                   },
+                  "country": {
+                    "type": "string",
+                    "description": "The country it comes from, not those it is read in, as an ISO 3166-1 alpha-2 code: \"CA\". Absent when it could not be told for sure."
+                  },
                   "language": {
                     "type": "string",
                     "description": "Two-letter code of its language: only in a catalog without a language of its own."
@@ -168,6 +172,27 @@
             "sites": {
               "type": "number",
               "description": "How many sites it lists, all categories together."
+            },
+            "countries": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "country": {
+                    "type": "string",
+                    "description": "ISO 3166-1 alpha-2 code: \"CA\"."
+                  },
+                  "sites": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "country",
+                  "sites"
+                ],
+                "description": "How many sites of a catalog come from a country."
+              },
+              "description": "For the catalog of a language: the countries its sites come from, the most sites first. Each site counts once, whatever its categories, and one whose country is not known does not."
             }
           },
           "required": [
@@ -610,6 +635,42 @@
       },
       "description": "Corrections made by hand in overrides.json, by host without \"www.\". They win over the model and last from one month to the next."
     }
+  },
+  "Places": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string"
+      },
+      "country": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The item's country."
+      },
+      "other": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The country it was first published in, or has its seat in."
+      },
+      "territory": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The territory it is in, when it has a code of its own: Hong Kong, Réunion, Puerto Rico."
+      }
+    },
+    "required": [
+      "host",
+      "country",
+      "other",
+      "territory"
+    ],
+    "description": "The countries Wikidata gives the items whose official site is one of the catalogs', whatever they are: a newspaper, but also a radio station, a club or a museum."
   },
   "Probe": {
     "type": "object",

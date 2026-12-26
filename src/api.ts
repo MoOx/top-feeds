@@ -70,6 +70,11 @@ export type Site = {
    * "/favicon.ico", checked to answer an image. Size and format vary: draw it in a fixed square.
    */
   icon?: string
+  /**
+   * The country it comes from, not those it is read in, as an ISO 3166-1 alpha-2 code: "CA".
+   * Absent when it could not be told for sure.
+   */
+  country?: string
   /** Two-letter code of its language: only in a catalog without a language of its own. */
   language?: string
 }
@@ -111,6 +116,18 @@ export type CatalogSummary = {
   /** When its file was written, as an ISO 8601 date and time in UTC. */
   updated: string
   /** How many sites it lists, all categories together. */
+  sites: number
+  /**
+   * For the catalog of a language: the countries its sites come from, the most sites first. Each
+   * site counts once, whatever its categories, and one whose country is not known does not.
+   */
+  countries?: CountrySummary[]
+}
+
+/** How many sites of a catalog come from a country. */
+export type CountrySummary = {
+  /** ISO 3166-1 alpha-2 code: "CA". */
+  country: string
   sites: number
 }
 

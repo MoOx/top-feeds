@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 
-import { CACHE_DIR } from './cache.ts'
+import { CACHE_DIR, forEachLimit } from './cache.ts'
 import type { CatalogList } from './config.ts'
 import { hostOf } from './feed.ts'
 
@@ -45,6 +45,42 @@ async function download(list: string, month: string): Promise<string> {
 /** "m.example.com" is the mobile face of "example.com". */
 function siteHost(origin: string): string {
   return hostOf(origin).replace(/^m\./u, '')
+}
+
+/** The rank some hosts have in every country the report covers, by host then country. */
+export async function countryRanks(hosts: Set<string>, month: string): Promise<Map<string, Map<string, number>>> {
+  const ranks = new Map<string, Map<string, number>>()
+  const read = async (country: string): Promise<void> => {
+    const code = country.toUpperCase()
+    const csv = await download(`country/${country}`, month)
+    for (const line of csv.split('\n')) {
+      const comma = line.indexOf(',')
+      // Tens of millions of lines: read by hand, a URL parser would take minutes.
+      const host = line.slice(line.indexOf('//') + 2, comma).replace(/^(?:www\d?|m)\./u, '')
+      if (!hosts.has(host)) continue
+      const rank = Number(line.slice(comma + 1))
+      const found = ranks.get(host) ?? new Map<string, number>()
+      ranks.set(host, found)
+      if (rank > 0 && rank < (found.get(code) ?? Infinity)) found.set(code, rank)
+    }
+  }
+  await forEachLimit(await countriesCovered(month), 6, 'ranks by country', read)
+  return ranks
+}
+
+/** The codes of the countries the report has a list for. */
+async function countriesCovered(month: string): Promise<string[]> {
+  const path = join(CACHE_DIR, month, 'sources', 'crux-countries.txt')
+  if (!existsSync(path)) {
+    const response = await fetch('https://api.github.com/repos/zakird/crux-top-lists/git/trees/main?recursive=1')
+    if (!response.ok) throw new Error(`CrUX countries: HTTP ${response.status}`)
+    const files = await response.text()
+    const codes = [...files.matchAll(/data\/country\/(\w+)\/(\d+)\.csv\.gz/gu)].filter((file) => file[2] === month)
+    if (codes.length === 0) throw new Error(`CrUX has no country for ${month}`)
+    mkdirSync(join(CACHE_DIR, month, 'sources'), { recursive: true })
+    writeFileSync(path, codes.map((file) => file[1]).join(' '))
+  }
+  return readFileSync(path, 'utf8').split(' ')
 }
 
 /** The sites of a catalog list, most visited first. */

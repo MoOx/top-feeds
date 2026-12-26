@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { gzipSync } from 'node:zlib'
 
-import type { Catalog, CatalogIndex, Section as ApiSection, Site as ApiSite } from './api.ts'
+import type { Catalog, Section as ApiSection, Site as ApiSite } from './api.ts'
 import { API_DIR, CACHE_DIR, forEachLimit, JsonLines, REPORT_DIR } from './cache.ts'
 import {
   check,
@@ -33,6 +33,8 @@ import {
   OTHER,
 } from './config.ts'
 import type { CatalogList } from './config.ts'
+import { originsOf, readClues } from './country.ts'
+import type { Origin } from './country.ts'
 import { isComplete, measureCoverage } from './coverage.ts'
 import type { Coverage } from './coverage.ts'
 import { candidates, previousMonth } from './crux.ts'
@@ -42,10 +44,10 @@ import { findIcon } from './icon.ts'
 import { overrideFor } from './overrides.ts'
 import { isActive, newsSitemap, probe, screen, weeklyItems } from './probe.ts'
 import type { Probe } from './probe.ts'
+import { writeCatalog, writeIndex } from './publish.ts'
 import { isTraditionalChinese, nameOf } from './scripts.ts'
 import { knownSites } from './sources.ts'
 import type { Known } from './sources.ts'
-import { parse } from './validate.ts'
 
 /**
  * Builds the catalog of sites to follow, one file per list (a language, or the international
@@ -390,7 +392,9 @@ async function main(): Promise<void> {
         for (const coverage of await measureCoverage(entry.host, mains, own, entry.language)) coverages.add(coverage)
       },
     )
-    write(list, month, found, icons, sectionsFor, coverages)
+    const shownSites = found.ranked.filter((entry) => entry.check === true).map((entry) => entry.site)
+    const origins = originsOf(shownSites, await readClues(shownSites, month))
+    write(list, month, found, icons, sectionsFor, coverages, origins)
   }
 }
 
@@ -687,6 +691,11 @@ function iconOf(icons: JsonLines<'Icon'>, host: string): { icon?: string } {
   return icon === null || icon === undefined ? {} : { icon }
 }
 
+/** The country it comes from, for the API, when it could be told. */
+function countryOf(origin: Origin | undefined): { country?: string } {
+  return origin ? { country: origin.country } : {}
+}
+
 /** For sorting by several keys: the first one on which two items differ. */
 function firstDifference(...differences: number[]): number {
   return differences.find((difference) => difference !== 0) ?? 0
@@ -716,6 +725,7 @@ function write(
   icons: JsonLines<'Icon'>,
   sectionsFor: (entry: Entry) => SiteSections,
   coverages: JsonLines<'Coverage'>,
+  origins: Map<string, Origin>,
 ): void {
   funnel['checked in their category'] = ranked.filter((entry) => entry.check !== null).length
   funnel['confirmed in their category'] = ranked.filter((entry) => entry.check === true).length
@@ -735,6 +745,7 @@ function write(
     ...(complete === undefined ? {} : { complete }),
     ...(sections.length > 0 ? { sections } : {}),
     ...iconOf(icons, entry.host),
+    ...countryOf(origins.get(entry.site)),
     ...(list.language ? {} : { language: entry.language }),
   })
   const categories = CATEGORIES.map((category) => {
@@ -770,12 +781,9 @@ function write(
     updated: new Date().toISOString(),
     categories,
   }
-  // What others read is held to its published schema.
-  const json = JSON.stringify(parse('Catalog', catalog))
-
   mkdirSync(API_DIR, { recursive: true })
   mkdirSync(REPORT_DIR, { recursive: true })
-  writeFileSync(join(API_DIR, `${list.id}.json`), json)
+  const json = writeCatalog(catalog)
   writeFileSync(join(REPORT_DIR, `${list.id}.md`), report(list, month, funnel, json, ranked, rejected))
   writeIndex()
   console.error(`${list.id}: ${kb(Buffer.byteLength(json))}, ${kb(gzipSync(json).length)} compressed`)
@@ -899,27 +907,6 @@ function isLarge(entry: Entry): boolean {
 
 function sectionKey(host: string, asked: string, prompt: string, feedUrl: string): string {
   return `${host} ${asked} ${prompt} ${feedUrl}`
-}
-
-/** The catalogs there are, from the files themselves: a run may build only one of them. */
-function writeIndex(): void {
-  const catalogs = Object.keys(LISTS)
-    .filter((id) => existsSync(join(API_DIR, `${id}.json`)))
-    .map((id) => {
-      const { language, month, updated, categories } = parse(
-        'Catalog',
-        JSON.parse(readFileSync(join(API_DIR, `${id}.json`), 'utf8')),
-      )
-      return {
-        id,
-        language,
-        month,
-        updated,
-        sites: categories.reduce((total, category) => total + category.sites.length, 0),
-      }
-    })
-  const index: CatalogIndex = { catalogs }
-  writeFileSync(join(API_DIR, 'index.json'), JSON.stringify(parse('CatalogIndex', index)))
 }
 
 /** Text fit for a cell of a Markdown table. */

@@ -106,7 +106,7 @@ const WIKIDATA_TYPES: { id: string; name: string; publication: boolean }[] = [
   { id: 'Q35127', name: 'website', publication: false },
 ]
 
-type WikidataRow = { item: string; site: string; country: string; language: string; feed: string; links: number }
+export type WikidataRow = { item: string; site: string; country: string; language: string; feed: string; links: number }
 
 function parseCsv(text: string): string[][] {
   const rows: string[][] = []
@@ -164,6 +164,13 @@ async function wikidataType(month: string, type: { id: string; name: string }): 
           ]
         : [],
     )
+}
+
+/** Every row Wikidata has, whatever its type, language and country. */
+export async function wikidataRows(month: string): Promise<WikidataRow[]> {
+  const rows: WikidataRow[] = []
+  for (const type of WIKIDATA_TYPES) rows.push(...(await wikidataType(month, type)))
+  return rows
 }
 
 /** The countries a list reads, as two-letter codes. */

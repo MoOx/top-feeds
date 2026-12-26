@@ -17,6 +17,7 @@
   },
   "scripts": {
     "build": "node src/build.ts",
+    "countries": "node src/add-countries.ts",
     "schema": "node scripts/schema.ts",
     "typecheck": "tsc",
     "lint": "oxlint --type-aware --deny-warnings",
