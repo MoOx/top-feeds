@@ -11,6 +11,7 @@ import type { CatalogList } from './config.ts'
 import { domainOf } from './directory.ts'
 import { fetchText } from './feed.ts'
 import { parse } from './validate.ts'
+import { citedByWikipedia } from './wikipedia.ts'
 
 /**
  * Sites known from other sources than the visits Chrome counts: open data that says what a
@@ -433,6 +434,7 @@ export async function knownSites(list: CatalogList, month: string): Promise<Map<
   await fromDevelopers(list, month, add)
   await fromGdelt(list, month, add)
   await fromChineseBlogs(list, month, add)
+  await fromWikipedia(list, month, add)
   await fromGitHub(list, month, add)
   await fromCitations(list, month, add)
   return sites
@@ -460,6 +462,16 @@ async function fromGdelt(list: CatalogList, month: string, add: (known: Known) =
     const host = hostOfUrl(`https://${domain}`)
     if (host === null || PLATFORMS.has(host)) continue
     add({ host, origin: `https://${host}`, from: ['gdelt'], publication: false, links: 0, shared: 0 })
+  }
+}
+
+/** The sites the Wikipedia of the list's language cites far more than others do. */
+async function fromWikipedia(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  if (list.language === null) return
+  for (const { host, pages } of await citedByWikipedia(list.language, month)) {
+    if (PLATFORMS.has(host) || PROFILES.test(host)) continue
+    const from = [`wikipedia:${pages}`]
+    add({ host, origin: `https://${host}`, from, publication: false, links: 0, shared: 0 })
   }
 }
 

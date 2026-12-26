@@ -89,6 +89,8 @@ code: the few corrections made by hand are in `overrides.json`.
    - the news outlets [GDELT](https://www.gdeltproject.org) reads, by country, where the two
      above know little: Asia and the Arab world;
    - [chinese-independent-blogs](https://github.com/timqian/chinese-independent-blogs), for Chinese;
+   - the sites the [Wikipedia](https://dumps.wikimedia.org) of the language cites far more than
+     the others do: the press its editors rely on;
    - the sites most shared on [Hacker News](https://news.ycombinator.com) and
      [Lobsters](https://lobste.rs) over a year, for development and security;
    - the most visited sites of the Chrome UX Report, by country or worldwide, which also give
@@ -180,6 +182,6 @@ Built from the [Chrome UX Report](https://developer.chrome.com/docs/crux) by Goo
 [Wikidata](https://www.wikidata.org) (CC0) and from
 [awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds) (CC0), the
 [GDELT Project](https://www.gdeltproject.org)'s list of news outlets and
-[chinese-independent-blogs](https://github.com/timqian/chinese-independent-blogs) (MIT). Hacker News and
-Lobsters only tell which sites are shared often: nothing of theirs is republished. Changes:
+[chinese-independent-blogs](https://github.com/timqian/chinese-independent-blogs) (MIT). Hacker News,
+Lobsters and the links of Wikipedia only tell which sites are shared or cited often: nothing of theirs is republished. Changes:
 filtered and classified as described above. Names, feeds and icons belong to their publishers.
