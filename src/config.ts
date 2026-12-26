@@ -392,7 +392,7 @@ export const OTHER = 'other' as const
 export type CruxSource = {
   /** A list of the Chrome UX Report top lists: "global", or "country/<code>". */
   list: string
-  /** Down to which rank the list is read; between two of its buckets (1000, 5000, 10000, 50000...), a share of the next. */
+  /** Down to which rank the list is read: one of its buckets (1000, 5000, 10000, 50000...). */
   maxRank: number
   /**
    * How much a rank there counts against the first list's: a site only popular in a smaller
@@ -558,17 +558,17 @@ export const LISTS: Record<string, CatalogList> = {
     ['pt', 5000, 2],
   ]),
   ar: languageList('ar', [
-    ['eg', 20_000, 1],
-    ['sa', 20_000, 1],
+    ['eg', 50_000, 1],
+    ['sa', 50_000, 1],
     ['ae', 5000, 2],
     ['iq', 5000, 2],
     ['dz', 5000, 5],
     ['ma', 5000, 5],
   ]),
   ja: languageList('ja', [['jp', 10_000, 1]]),
-  ko: languageList('ko', [['kr', 20_000, 1]]),
+  ko: languageList('ko', [['kr', 50_000, 1]]),
   'zh-Hans': languageList('zh-Hans', [
-    ['cn', 20_000, 1],
+    ['cn', 50_000, 1],
     ['sg', 5000, 5],
     ['my', 5000, 5],
   ]),
