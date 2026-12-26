@@ -607,11 +607,15 @@ function collect(
   return { funnel, ranked, rejected }
 }
 
-/** How much of a site is at its own host: its page counts more than its feed, often served elsewhere. */
+/**
+ * How much of a site is at its own host: its page counts more than its feed, often served elsewhere. A feed on a
+ * subdomain is the domain's own, so that zeit.de stands for newsfeed.zeit.de, which only serves its feed.
+ */
 function ownAddresses({ host, site, feed }: Entry): number {
   const isOwn = (url: string): boolean => new URL(url).hostname.replace(/^www\./u, '') === host
+  const isDomainFeed = domainOf(host) === host && domainOf(new URL(feed).hostname) === host
   const isHome = isOwn(site) && new URL(site).pathname === '/'
-  return (isHome ? 2 : 0) + (isOwn(feed) ? 1 : 0)
+  return (isHome ? 2 : 0) + (isOwn(feed) || isDomainFeed ? 1 : 0)
 }
 
 /**
