@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -47,6 +48,21 @@ function siteHost(origin: string): string {
   return hostOf(origin).replace(/^m\./u, '')
 }
 
+/** The ranks Chrome's report gives, each a bucket down to it. */
+const BUCKETS = [1000, 5000, 10_000, 50_000, 100_000, 500_000, 1_000_000]
+
+/**
+ * Whether a site is read, down to a rank. A bucket is not sorted inside: down to 20,000, the bucket from
+ * 10,000 to 50,000 has a quarter of its sites read, drawn by their names, so the same ones each month.
+ */
+function isWithin(host: string, rank: number, maxRank: number): boolean {
+  if (rank <= maxRank) return true
+  const above = BUCKETS[BUCKETS.indexOf(rank) - 1] ?? 0
+  if (above >= maxRank) return false
+  const draw = createHash('sha256').update(host).digest().readUInt32BE() / 2 ** 32
+  return draw < (maxRank - above) / (rank - above)
+}
+
 /** The sites of a catalog list, most visited first. */
 export async function candidates(list: CatalogList, month: string): Promise<Candidate[]> {
   const sites = new Map<string, Candidate>()
@@ -60,9 +76,9 @@ export async function candidates(list: CatalogList, month: string): Promise<Cand
     for (const line of csv.split('\n').slice(1)) {
       const [origin, rankText] = line.split(',')
       const rank = Number(rankText)
-      if (!origin || !(rank > 0) || rank > source.maxRank) continue
+      if (!origin || !(rank > 0)) continue
       const host = siteHost(origin)
-      if (!host) continue
+      if (!host || !isWithin(host, rank, source.maxRank)) continue
       const weighted = rank * source.weight
       const known = sites.get(host)
       if (!known && source.presenceOnly) continue

@@ -86,6 +86,9 @@ code: the few corrections made by hand are in `overrides.json`.
      with their official site, language and country;
    - [awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds): feeds picked by
      subject and by country;
+   - the news outlets [GDELT](https://www.gdeltproject.org) reads, by country, where the two
+     above know little: Asia and the Arab world;
+   - [chinese-independent-blogs](https://github.com/timqian/chinese-independent-blogs), for Chinese;
    - the sites most shared on [Hacker News](https://news.ycombinator.com) and
      [Lobsters](https://lobste.rs) over a year, for development and security;
    - the most visited sites of the Chrome UX Report, by country or worldwide, which also give
@@ -175,6 +178,8 @@ credit "Top Feeds" with a link to this repository.
 Built from the [Chrome UX Report](https://developer.chrome.com/docs/crux) by Google (CC BY
 4.0), through [zakird/crux-top-lists](https://github.com/zakird/crux-top-lists), from
 [Wikidata](https://www.wikidata.org) (CC0) and from
-[awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds) (CC0). Hacker News and
+[awesome-rss-feeds](https://github.com/plenaryapp/awesome-rss-feeds) (CC0), the
+[GDELT Project](https://www.gdeltproject.org)'s list of news outlets and
+[chinese-independent-blogs](https://github.com/timqian/chinese-independent-blogs) (MIT). Hacker News and
 Lobsters only tell which sites are shared often: nothing of theirs is republished. Changes:
 filtered and classified as described above. Names, feeds and icons belong to their publishers.

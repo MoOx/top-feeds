@@ -6,7 +6,7 @@ import { setTimeout } from 'node:timers/promises'
 
 import type { CategoryId } from './api.ts'
 import { API_DIR, CACHE_DIR, forEachLimit } from './cache.ts'
-import { GITHUB_FOLLOWERS, GITHUB_PLACES } from './config.ts'
+import { GDELT_COUNTRIES, GITHUB_FOLLOWERS, GITHUB_PLACES } from './config.ts'
 import type { CatalogList } from './config.ts'
 import { domainOf } from './directory.ts'
 import { fetchText } from './feed.ts'
@@ -431,9 +431,51 @@ export async function knownSites(list: CatalogList, month: string): Promise<Map<
   await fromWikidata(list, month, add)
   await fromAwesome(list, month, add)
   await fromDevelopers(list, month, add)
+  await fromGdelt(list, month, add)
+  await fromChineseBlogs(list, month, add)
   await fromGitHub(list, month, add)
   await fromCitations(list, month, add)
   return sites
+}
+
+/** Where developers keep their profile, not a site of their own. */
+const PROFILES =
+  /(?:^|\.)(?:linkedin\.com|instagram\.com|facebook\.com|twitch\.tv|t\.me|discord\.gg|linktr\.ee|about\.me|gitlab\.com|npmjs\.com|google\.com|dev\.to|stackoverflow\.com|keybase\.io|substack\.com|hashnode\.dev|calendly\.com|notion\.site|malt\.[a-z]+)$/u
+
+const GDELT =
+  'https://data.gdeltproject.org/blog/2018-news-outlets-by-country-may2018-update/MASTER-GDELTDOMAINSBYCOUNTRY-MAY2018.TXT'
+
+/**
+ * The news outlets the GDELT Project reads across the world, by the country they write most about: regional
+ * and specialized press Wikidata does not know, in countries where it is thin. The list also holds companies
+ * and foreign sites, so it does not vouch for a publication.
+ */
+async function fromGdelt(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  const codes = new Set([...countriesOf(list)].flatMap((country) => GDELT_COUNTRIES[country] ?? []))
+  if (codes.size === 0) return
+  const text = await cached(month, 'gdelt-domains.tsv', async () => get(GDELT))
+  for (const line of text.split('\n')) {
+    const [domain, code] = line.trim().split('\t')
+    if (!domain || !code || !codes.has(code)) continue
+    const host = hostOfUrl(`https://${domain}`)
+    if (host === null || PLATFORMS.has(host)) continue
+    add({ host, origin: `https://${host}`, from: ['gdelt'], publication: false, links: 0, shared: 0 })
+  }
+}
+
+const CHINESE_BLOGS = 'https://raw.githubusercontent.com/timqian/chinese-independent-blogs/master/blogs-original.csv'
+
+/** The independent blogs in Chinese listed by github.com/timqian: a name, an address, a feed, subjects. */
+async function fromChineseBlogs(list: CatalogList, month: string, add: (known: Known) => void): Promise<void> {
+  if (list.language !== 'zh') return
+  const csv = await cached(month, 'chinese-independent-blogs.csv', async () => get(CHINESE_BLOGS))
+  for (const line of csv.split('\n').slice(1)) {
+    const [address, feed] = [...line.matchAll(/https?:\/\/[^\s,]+/gu)].map((match) => match[0])
+    const host = address === undefined ? null : hostOfUrl(address)
+    if (address === undefined || host === null || PLATFORMS.has(host) || PROFILES.test(host)) continue
+    const origin = new URL(address).origin.replace(/^http:/u, 'https:')
+    add({ host, origin, from: ['chinese-blogs'], publication: false, feed, links: 0, shared: 0 })
+  }
 }
 
 const GITHUB_QUERY = `query($q: String!, $after: String) {
@@ -445,9 +487,6 @@ const GITHUB_QUERY = `query($q: String!, $after: String) {
     }
   }
 }`
-/** Where developers keep their profile, not a site of their own. */
-const PROFILES =
-  /(?:^|\.)(?:linkedin\.com|instagram\.com|facebook\.com|twitch\.tv|t\.me|discord\.gg|linktr\.ee|about\.me|gitlab\.com|npmjs\.com|google\.com|dev\.to|stackoverflow\.com|keybase\.io|substack\.com|hashnode\.dev|calendly\.com|notion\.site|malt\.[a-z]+)$/u
 
 /**
  * The sites of the developers and companies the countries of a list have on GitHub: the most

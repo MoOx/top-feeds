@@ -42,6 +42,7 @@ import { findIcon } from './icon.ts'
 import { overrideFor } from './overrides.ts'
 import { isActive, newsSitemap, probe, screen, weeklyItems } from './probe.ts'
 import type { Probe } from './probe.ts'
+import { isTraditionalChinese, nameOf } from './scripts.ts'
 import { knownSites } from './sources.ts'
 import type { Known } from './sources.ts'
 import { parse } from './validate.ts'
@@ -122,6 +123,8 @@ type Entry = {
    * category and the model's, and never leaves it out. Adult, pirated and gambling sites still are.
    */
   trusted: boolean
+  /** It writes in the other script of the list's language: listed after those in the list's own. */
+  otherScript: boolean
 }
 
 type Found = { funnel: Funnel; ranked: Entry[]; rejected: Entry[] }
@@ -538,7 +541,7 @@ function collect(
     if (hostsAnotherFeed(site, read)) continue
     count('its own feed')
     const entry: Entry = {
-      name: override.name ?? verdict.name,
+      name: override.name ?? nameOf(verdict.name, read),
       host: site.host,
       site: read.url ?? site.origin,
       feed: read.feed.url,
@@ -554,6 +557,7 @@ function collect(
       followers: site.known?.followers ?? 0,
       from: [...(Number.isFinite(site.rank) ? [`crux:${site.rank}`] : []), ...(site.known?.from ?? [])],
       weekly: weeklyItems(read.feed),
+      otherScript: list.id === 'zh-Hans' && isTraditionalChinese(read),
       titles: read.feed.items.slice(0, 3).map((item) => item.title),
       // A list's subject is checked like the model's: some lists file a site under the wrong one.
       check: override.category ? true : null,
@@ -583,6 +587,8 @@ function collect(
 
   const sorted = entries.toSorted((a, b) =>
     firstDifference(
+      // A reader of simplified Chinese gets it first, sites in traditional characters after.
+      Number(a.otherScript) - Number(b.otherScript),
       bucket(a.rank) - bucket(b.rank),
       b.links - a.links,
       b.shared - a.shared,

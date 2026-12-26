@@ -392,7 +392,7 @@ export const OTHER = 'other' as const
 export type CruxSource = {
   /** A list of the Chrome UX Report top lists: "global", or "country/<code>". */
   list: string
-  /** Down to which rank bucket the list is read: 1000, 5000, 10000, 50000... */
+  /** Down to which rank the list is read; between two of its buckets (1000, 5000, 10000, 50000...), a share of the next. */
   maxRank: number
   /**
    * How much a rank there counts against the first list's: a site only popular in a smaller
@@ -482,6 +482,24 @@ export const GITHUB_PLACES: Record<string, string[]> = {
   my: ['Malaysia', 'Kuala Lumpur'],
 }
 
+/**
+ * The countries whose news outlets are taken from GDELT's list, with the code it gives them (FIPS, not ISO):
+ * those Wikidata and the lists of feeds know little of.
+ */
+export const GDELT_COUNTRIES: Record<string, string> = {
+  ae: 'AE',
+  cn: 'CH',
+  dz: 'AG',
+  eg: 'EG',
+  iq: 'IZ',
+  jp: 'JA',
+  kr: 'KS',
+  ma: 'MO',
+  my: 'MY',
+  sa: 'SA',
+  sg: 'SN',
+}
+
 /** The followers a developer needs on GitHub for their site to be read, by band, most followed first. */
 export const GITHUB_FOLLOWERS = ['>=2000', '800..1999', '400..799', '200..399', '120..199']
 
@@ -540,17 +558,17 @@ export const LISTS: Record<string, CatalogList> = {
     ['pt', 5000, 2],
   ]),
   ar: languageList('ar', [
-    ['eg', 10_000, 1],
-    ['sa', 10_000, 1],
+    ['eg', 20_000, 1],
+    ['sa', 20_000, 1],
     ['ae', 5000, 2],
     ['iq', 5000, 2],
     ['dz', 5000, 5],
     ['ma', 5000, 5],
   ]),
   ja: languageList('ja', [['jp', 10_000, 1]]),
-  ko: languageList('ko', [['kr', 10_000, 1]]),
+  ko: languageList('ko', [['kr', 20_000, 1]]),
   'zh-Hans': languageList('zh-Hans', [
-    ['cn', 10_000, 1],
+    ['cn', 20_000, 1],
     ['sg', 5000, 5],
     ['my', 5000, 5],
   ]),
