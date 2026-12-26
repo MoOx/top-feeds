@@ -555,7 +555,7 @@ export const LISTS: Record<string, CatalogList> = {
   ]),
   pt: languageList('pt', [
     ['br', 10_000, 1],
-    ['pt', 5000, 2],
+    ['pt', 50_000, 2],
   ]),
   ar: languageList('ar', [
     ['eg', 50_000, 1],
